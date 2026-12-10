@@ -5,6 +5,8 @@ import android.content.SharedPreferences
 import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
 import app.toque.core.i18n.trKey
+import java.io.File
+import java.io.FileOutputStream
 
 /**
  * Réglages persistants, lisibles par les deux processus (interface et machine).
@@ -140,11 +142,35 @@ class Prefs(context: Context) {
             p.edit().putBoolean("vendorSession", v).commit()
         }
 
-    /** La sonde de température du bol a déjà répondu sur ce robot. */
+    private val probeFile: File? = context.filesDir?.let { File(it, "probe_seen") }
+
+    /** La sonde de température du bol a déjà répondu sur ce robot (fichier dédié, hors SharedPreferences multi-processus). */
     var probeSeen: Boolean
-        get() = p.getBoolean("probeSeen", false)
+        get() = (probeFile?.exists() == true) || p.getBoolean("probeSeen", false)
         set(v) {
-            p.edit().putBoolean("probeSeen", v).commit()
+            val f = probeFile ?: run {
+                p.edit().putBoolean("probeSeen", v).commit()
+                return
+            }
+            if (v) {
+                try {
+                    f.parentFile?.mkdirs()
+                    if (!f.exists()) {
+                        val tmp = File(f.parentFile, "probe_seen.tmp")
+                        FileOutputStream(tmp).use { out ->
+                            out.write("1\n".toByteArray())
+                            out.flush()
+                            out.fd.sync()
+                        }
+                        if (!tmp.renameTo(f)) f.writeText("1\n")
+                    }
+                } catch (_: Throwable) {
+                    p.edit().putBoolean("probeSeen", true).commit()
+                }
+            } else {
+                try { f.delete() } catch (_: Throwable) {}
+                p.edit().remove("probeSeen").commit()
+            }
         }
 
     /** Volume des sons de l'appli, 0 à 10. */

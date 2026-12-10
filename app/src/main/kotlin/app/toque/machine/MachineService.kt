@@ -47,6 +47,7 @@ class MachineService : Service() {
     private var lastSent: Snapshot? = null
     private var lastSentAt = 0L
     private var lastNotified = ""
+    private var probeVerified = false
     private lateinit var prefs: Prefs
     private lateinit var log: Logbook
     private val watcher by lazy { SnapshotWatcher(log) }
@@ -109,9 +110,14 @@ class MachineService : Service() {
                 ({ RootSerialTransport(dev, 4800, vendor) })
             }
         }
+        probeVerified = mode == Prefs.Mode.HARDWARE && prefs.probeSeen
+        if (probeVerified) {
+            prefs.probeSeen = true
+            log.write("capteurs", "sonde du bol déjà vérifiée (mémorisée)")
+        }
         val l = MachineLoop(
             transportFactory = factory,
-            config = ControllerConfig(requireBowl = prefs.requireBowl, hotRamp = prefs.hotRamp, probeSeen = mode == Prefs.Mode.HARDWARE && prefs.probeSeen),
+            config = ControllerConfig(requireBowl = prefs.requireBowl, hotRamp = prefs.hotRamp, probeSeen = probeVerified),
             onSnapshot = { s -> main.post { publish(s) } },
             onEvent = { e -> main.post { broadcastEvent(e) } },
             log = { line -> log.write("machine", line) },
@@ -123,7 +129,8 @@ class MachineService : Service() {
 
     private fun publish(s: Snapshot) {
         try { watcher.observe(s) } catch (_: Throwable) {}
-        if (s.actualTempC > 0 && s.bowlDetected && prefs.mode == Prefs.Mode.HARDWARE && !prefs.probeSeen) {
+        if (!probeVerified && s.actualTempC > 0 && s.bowlDetected && prefs.mode == Prefs.Mode.HARDWARE) {
+            probeVerified = true
             prefs.probeSeen = true
             log.write("capteurs", "sonde du bol vérifiée : ${s.actualTempC} °C")
         }

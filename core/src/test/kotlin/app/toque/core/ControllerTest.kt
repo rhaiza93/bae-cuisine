@@ -392,6 +392,12 @@ class ControllerTest {
         b.board.coldReadsZero = true
         b.step(500)
         assertTrue(b.c.startJob(hot).ok)
+
+        // Après redémarrage : si probeSeen vient des préférences persistées, la chauffe est autorisée même bol froid (0 °C).
+        val rebooted = Bench(ControllerConfig(probeSeen = true))
+        rebooted.board.coldReadsZero = true
+        rebooted.ready()
+        assertTrue(rebooted.c.startJob(hot).ok)
     }
 
     @Test fun tareIsAOneFramePulse() {
