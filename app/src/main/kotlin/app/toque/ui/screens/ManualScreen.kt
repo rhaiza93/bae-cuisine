@@ -81,7 +81,7 @@ class ManualScreen(a: MainActivity, preset: app.toque.core.recipes.StepMachine? 
         options.addView(Ui.spacer(c, w = 14))
         options.addView(accRow)
         options.addView(Ui.spacer(c, weight = 1f), LinearLayout.LayoutParams(0, 1, 1f))
-        turbo = HoldButton(c, "Turbo", onDown = {
+        turbo = HoldButton(c, tr("Turbo"), onDown = {
             a.machine.turboDown(accessory) { v -> if (!v.ok) a.refusal(v) }
         }, onUp = { a.machine.turboUp() })
         options.addView(turbo, Ui.lp(Ui.WRAP, Ui.u(64)))
@@ -252,9 +252,9 @@ class ManualScreen(a: MainActivity, preset: app.toque.core.recipes.StepMachine? 
         startBtn.visibility = if (busy && s.state != JobState.PAUSED) View.GONE else View.VISIBLE
         (startBtn.getChildAt(1) as TextView).text = when {
             // ce qui empêche de démarrer est écrit sur le bouton, pas seulement dans un message qui passe
-            !s.hasSample -> "Base absente"
-            !s.bowlDetected -> "Pose le bol"
-            s.lidOpen -> "Ferme le couvercle"
+            !s.hasSample -> tr("Base absente")
+            !s.bowlDetected -> tr("Pose le bol")
+            s.lidOpen -> tr("Ferme le couvercle")
             s.state == JobState.PAUSED && manualJob -> tr("Reprendre")
             else -> tr("Démarrer")
         }

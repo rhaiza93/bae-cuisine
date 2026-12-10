@@ -10,6 +10,7 @@ import app.toque.Sessions
 import app.toque.ToqueApp
 import app.toque.core.cook.CookDriver
 import app.toque.core.cook.CookEngine
+import app.toque.core.i18n.tr
 import app.toque.core.json.Json
 import app.toque.core.machine.Accessory
 import app.toque.core.machine.JobSpec
@@ -48,6 +49,7 @@ class WebCook(private val app: ToqueApp, publish: (String) -> Unit) {
 
     private val recipes = object : RecipeStore {
         override fun get(id: String): Recipe? = if (id.isEmpty() || id.length > 200) null else app.recipes.get(id)
+        override fun getCanonical(id: String): Recipe? = if (id.isEmpty() || id.length > 200) null else app.recipes.getCanonical(id)
         override fun setFavorite(id: String, on: Boolean) = app.recipes.setFavorite(id, on)
         override fun saveUser(r: Recipe) = app.recipes.saveUser(r)
         override fun deleteUser(id: String) = app.recipes.deleteUser(id)
@@ -119,7 +121,7 @@ class WebCook(private val app: ToqueApp, publish: (String) -> Unit) {
         if (!on && localStart == 0L) return null
         if (localStart == 0L) {
             localStart = System.currentTimeMillis()
-            localTitle = s.jobLabel.ifEmpty { "Réglage manuel" }
+            localTitle = s.jobLabel.ifEmpty { tr("Réglage manuel") }
         }
         val v = linkedMapOf<String, Any?>("recipeId" to "robot", "startedAt" to localStart, "title" to localTitle, "steps" to 1,
             "phase" to if (on) "cooking" else if (s.state == JobState.FINISHED) "done" else "stopped")
@@ -176,7 +178,7 @@ class WebCook(private val app: ToqueApp, publish: (String) -> Unit) {
                 if (k != lastAlert) {
                     lastAlert = k
                     val done = phase == "done"
-                    ntfy((if (done) "C'est prêt : " else "À toi : ") + v["title"], if (done) "Le robot a terminé." else v["text"].toString(), if (done) 4 else 5)
+                    ntfy(if (done) tr("C'est prêt : %s", v["title"].toString()) else tr("À toi : %s", v["title"].toString()), if (done) tr("Le robot a terminé.") else v["text"].toString(), if (done) 4 else 5)
                 }
             }
         }

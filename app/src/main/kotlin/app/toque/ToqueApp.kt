@@ -20,7 +20,7 @@ class ToqueApp : Application() {
     lateinit var log: Logbook
         private set
     val machine: MachineClient by lazy { MachineClient(this) }
-    val recipes: RecipeRepo by lazy { RecipeRepo(this) }
+    val recipes: RecipeRepo by lazy { RecipeRepo(this, prefs) }
     /** Recettes commencées, à reprendre. */
     val sessions: Sessions by lazy { Sessions(prefs) }
     val led: LedRing by lazy { LedRing(this) }

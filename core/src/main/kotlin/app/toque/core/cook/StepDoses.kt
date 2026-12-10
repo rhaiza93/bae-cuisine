@@ -1,5 +1,7 @@
 package app.toque.core.cook
 
+import app.toque.core.i18n.I18n
+import app.toque.core.i18n.tr
 import app.toque.core.recipes.Ingredient
 import app.toque.core.recipes.Recipe
 import java.util.Locale
@@ -8,7 +10,7 @@ import java.util.Locale
 object StepDoses {
     /** [qty] « 400 g », [name] « pommes de terre », [total] : l'ingrédient sert à plusieurs étapes (quantité en tout). */
     class Dose(val ingredient: Ingredient, val qty: String, val name: String, val total: Boolean) {
-        val text: String get() = listOf(qty, name).filter { it.isNotEmpty() }.joinToString(" ") + if (total) " (en tout)" else ""
+        val text: String get() = listOf(qty, name).filter { it.isNotEmpty() }.joinToString(" ") + if (total) " " + tr("(en tout)") else ""
     }
 
     private val NOT_WORD = Regex("[^a-z0-9]+")
@@ -91,7 +93,7 @@ object StepDoses {
         val n = NUMBER.find(i.qty.trim())?.groupValues?.get(1)?.replace(',', '.')?.toDoubleOrNull()
         val q = if (scale == 1.0 || n == null) i.qty.trim() else {
             val v = n * scale
-            if (v >= 20 || v == Math.floor(v)) Math.round(v).toString() else String.format(Locale.FRANCE, "%.1f", v).removeSuffix(",0")
+            if (v >= 20 || v == Math.floor(v)) Math.round(v).toString() else String.format(I18n.locale, "%.1f", v).removeSuffix(",0").removeSuffix(".0")
         }
         return (q + " " + i.unit.trim()).trim()
     }

@@ -3,6 +3,7 @@ package app.toque.ui
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import app.toque.core.i18n.tr
 
 /** Minuteur de cuisine du robot (indépendant de la cuisson) : continue quand on change d'écran. */
 object KitchenTimer {
@@ -12,7 +13,7 @@ object KitchenTimer {
     var onEnd: ((String) -> Unit)? = null
     private val fire = Runnable {
         endAt = 0L
-        onEnd?.invoke("Minuteur " + Parts.minutes(minutes) + " terminé")
+        onEnd?.invoke(tr("Minuteur %s terminé", Parts.minutes(minutes)))
     }
 
     val running: Boolean get() = endAt > 0L

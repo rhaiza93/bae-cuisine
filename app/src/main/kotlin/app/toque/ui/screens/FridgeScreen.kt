@@ -9,6 +9,7 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.LinearLayout
+import app.toque.core.i18n.tr
 import app.toque.core.json.list
 import app.toque.core.json.obj
 import app.toque.recipes.Fridge
@@ -25,7 +26,7 @@ import java.util.concurrent.Executors
  * partagé avec les téléphones (on peut le remplir là-bas, au clavier ou à la voix).
  */
 class FridgeScreen(a: MainActivity) : Screen(a) {
-    override val title = "Mon frigo"
+    override val title get() = tr("Mon frigo")
     override val tab = "accueil"
 
     private val fridge by lazy { Fridge.get(c) }
@@ -55,7 +56,7 @@ class FridgeScreen(a: MainActivity) : Screen(a) {
             setTextSize(TypedValue.COMPLEX_UNIT_PX, Ui.uf(20f))
             setTextColor(Ui.TEXT)
             setHintTextColor(Ui.TEXT3)
-            hint = "poulet, riz, crème…"
+            hint = tr("poulet, riz, crème…")
             background = null
             setSingleLine()
             imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
@@ -69,9 +70,9 @@ class FridgeScreen(a: MainActivity) : Screen(a) {
         }
         field.addView(input, LinearLayout.LayoutParams(0, Ui.MATCH, 1f))
         bar.addView(field, LinearLayout.LayoutParams(0, Ui.u(56), 1f).apply { rightMargin = Ui.u(12) })
-        bar.addView(Ui.button(c, "Mes courses", Ui.Style.SECONDARY, Icon.Kind.PLUS, height = 56, textSize = 18f) { addShopping() }, Ui.lp(Ui.WRAP, Ui.WRAP, r = 10))
-        bar.addView(Ui.button(c, "Vider", Ui.Style.GHOST, height = 56, textSize = 18f) {
-            if (have.isNotEmpty()) a.confirm("Vider le frigo ?", "${have.size} ingrédients seront retirés, ici et sur les téléphones.", "Vider", icon = Icon.Kind.FRIDGE) { have.clear(); changed() }
+        bar.addView(Ui.button(c, tr("Mes courses"), Ui.Style.SECONDARY, Icon.Kind.PLUS, height = 56, textSize = 18f) { addShopping() }, Ui.lp(Ui.WRAP, Ui.WRAP, r = 10))
+        bar.addView(Ui.button(c, tr("Vider"), Ui.Style.GHOST, height = 56, textSize = 18f) {
+            if (have.isNotEmpty()) a.confirm(tr("Vider le frigo ?"), tr("%d ingrédients seront retirés, ici et sur les téléphones.", have.size), tr("Vider"), icon = Icon.Kind.FRIDGE) { have.clear(); changed() }
         })
         root.addView(bar)
 
@@ -85,7 +86,7 @@ class FridgeScreen(a: MainActivity) : Screen(a) {
         val bottom = Ui.horizontal(c)
         note = Ui.text(c, "", 16f, Ui.TEXT2)
         bottom.addView(note, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
-        go = Ui.button(c, "Voir les recettes", Ui.Style.PRIMARY, Icon.Kind.BOOK, height = 60) { a.hideKeyboard(); a.push(FridgeResults(a, found, have.size)) }
+        go = Ui.button(c, tr("Voir les recettes"), Ui.Style.PRIMARY, Icon.Kind.BOOK, height = 60) { a.hideKeyboard(); a.push(FridgeResults(a, found, have.size)) }
         bottom.addView(go, Ui.lp(Ui.u(330), Ui.WRAP))
         root.addView(bottom)
         return root
@@ -114,7 +115,7 @@ class FridgeScreen(a: MainActivity) : Screen(a) {
         if (words.isEmpty()) return
         for (w in words) have += known(w)
         input.setText("")
-        a.toast(if (words.size == 1) "Ajouté" else "${words.size} ajoutés", Ui.OK)
+        a.toast(if (words.size == 1) tr("Ajouté") else tr("%d ajoutés", words.size), Ui.OK)
         changed()
     }
 
@@ -122,16 +123,16 @@ class FridgeScreen(a: MainActivity) : Screen(a) {
 
     private fun known(w: String): String {
         val k = stem(w)
-        return fridge.all.firstOrNull { stem(it) == k } ?: w.replaceFirstChar { it.uppercaseChar() }
+        return fridge.all.firstOrNull { stem(it) == k || stem(tr(it)) == k } ?: w.replaceFirstChar { it.uppercaseChar() }
     }
 
     /** Ce qui a été coché dans la liste de courses est à la maison. */
     private fun addShopping() {
         val bought = WebControl.store?.weekJson()?.get("week")?.obj()?.get("checked").list().map { it.toString().substringBefore(" (").trim() }.filter { it.isNotEmpty() }
-        if (bought.isEmpty()) { a.toast("Coche d'abord ce que tu as acheté dans Semaine › Courses", Ui.TEXT); return }
+        if (bought.isEmpty()) { a.toast(tr("Coche d'abord ce que tu as acheté dans Semaine › Courses"), Ui.TEXT); return }
         val before = have.size
         for (w in bought) have += known(w)
-        a.toast("${have.size - before} ajoutés", Ui.OK)
+        a.toast(tr("%d ajoutés", have.size - before), Ui.OK)
         changed()
     }
 
@@ -168,8 +169,8 @@ class FridgeScreen(a: MainActivity) : Screen(a) {
             row.setOnClickListener { if (query.isNotEmpty()) input.setText(""); a.hideKeyboard(); click(); drawShelves(); drawGrid() }
             shelves.addView(row, LinearLayout.LayoutParams(Ui.MATCH, Ui.u(48)))
         }
-        line("Ce que j'ai", have.size, shelf == MINE && query.isEmpty()) { shelf = MINE }
-        for ((i, s) in fridge.shelves.withIndex()) line(s.title, s.items.count { it in have }, shelf == i && query.isEmpty()) { shelf = i }
+        line(tr("Ce que j'ai"), have.size, shelf == MINE && query.isEmpty()) { shelf = MINE }
+        for ((i, s) in fridge.shelves.withIndex()) line(tr(s.title), s.items.count { it in have }, shelf == i && query.isEmpty()) { shelf = i }
     }
 
     private fun drawGrid() {
@@ -177,27 +178,32 @@ class FridgeScreen(a: MainActivity) : Screen(a) {
         val q = Fridge.norm(query.substringAfterLast(',').trim())
         val items = when {
             q.length >= 2 -> {
-                val hits = fridge.all.filter { w -> Fridge.norm(w).split(" ").any { it.startsWith(q) } || Fridge.norm(w).startsWith(q) }
+                val hits = fridge.all.filter { w ->
+                    val fw = Fridge.norm(w)
+                    val tw = Fridge.norm(tr(w))
+                    fw.split(" ").any { it.startsWith(q) } || fw.startsWith(q) || tw.split(" ").any { it.startsWith(q) } || tw.startsWith(q)
+                }
                 hits.take(24)
             }
             shelf == MINE -> have.toList()
             else -> fridge.shelves[shelf].items
         }
-        if (q.length >= 2 && items.none { stem(it) == stem(q) }) {
+        if (q.length >= 2 && items.none { stem(it) == stem(q) || stem(tr(it)) == stem(q) }) {
             val w = query.substringAfterLast(',').trim().replaceFirstChar { it.uppercaseChar() }
-            grid.addView(Ui.button(c, "Ajouter « $w »", Ui.Style.SECONDARY, Icon.Kind.PLUS, height = 56, textSize = 18f) { input.setText(""); if (have.add(w)) changed() }, Ui.lp(Ui.MATCH, Ui.WRAP, b = 10))
+            grid.addView(Ui.button(c, tr("Ajouter « %s »", w), Ui.Style.SECONDARY, Icon.Kind.PLUS, height = 56, textSize = 18f) { input.setText(""); if (have.add(w)) changed() }, Ui.lp(Ui.MATCH, Ui.WRAP, b = 10))
         }
-        if (items.isEmpty() && q.length < 2) grid.addView(Ui.text(c, "Rien pour l'instant. Choisis un rayon, ou tape plusieurs ingrédients séparés par des virgules.", 19f, Ui.TEXT2).apply { setLineSpacing(0f, 1.2f) }, Ui.lp(t = 10))
+        if (items.isEmpty() && q.length < 2) grid.addView(Ui.text(c, tr("Rien pour l'instant. Choisis un rayon, ou tape plusieurs ingrédients séparés par des virgules."), 19f, Ui.TEXT2).apply { setLineSpacing(0f, 1.2f) }, Ui.lp(t = 10))
         for (four in items.chunked(4)) {
             val line = Ui.horizontal(c)
             for (k in 0..3) {
                 val w = four.getOrNull(k)
                 if (w == null) { line.addView(View(c), LinearLayout.LayoutParams(0, 1, 1f).apply { if (k < 3) rightMargin = Ui.u(10) }); continue }
                 val on = w in have
-                val t = Ui.text(c, w, if (w.length > 13) 16f else 18f, if (on) Ui.ON_ACCENT else Ui.TEXT, Ui.MEDIUM).apply { gravity = Gravity.CENTER; maxLines = 2; setPadding(Ui.u(6), 0, Ui.u(6), 0) }
+                val label = tr(w)
+                val t = Ui.text(c, label, if (label.length > 13) 16f else 18f, if (on) Ui.ON_ACCENT else Ui.TEXT, Ui.MEDIUM).apply { gravity = Gravity.CENTER; maxLines = 2; setPadding(Ui.u(6), 0, Ui.u(6), 0) }
                 t.background = Ui.pressable(Ui.round(if (on) Ui.ACCENT else Ui.SURFACE, 16f), 16f)
                 t.isClickable = true
-                t.contentDescription = w
+                t.contentDescription = label
                 t.setOnClickListener { pick(w); if (query.isNotEmpty()) input.setText("") }
                 line.addView(t, LinearLayout.LayoutParams(0, Ui.u(58), 1f).apply { if (k < 3) rightMargin = Ui.u(10) })
             }
@@ -208,7 +214,8 @@ class FridgeScreen(a: MainActivity) : Screen(a) {
     private fun search() {
         val gen = ++generation
         val list = have.toList()
-        note.text = if (list.isEmpty()) "Sel, huile, farine, herbes… sont toujours comptés." else "${list.size} ingrédient" + if (list.size > 1) "s" else ""
+        val countText = if (list.size > 1) tr("%d ingrédients", list.size) else tr("1 ingrédient")
+        note.text = if (list.isEmpty()) tr("Sel, huile, farine, herbes… sont toujours comptés.") else countText
         exec.execute {
             val r = try { fridge.search(a.app.recipes, list) } catch (_: Throwable) { emptyList() }
             view.post {
@@ -217,9 +224,9 @@ class FridgeScreen(a: MainActivity) : Screen(a) {
                 val full = r.count { it.missing.isEmpty() }
                 val near = r.count { it.missing.size in 1..2 }
                 val n = FridgeResults.shown(r)
-                Ui.chipText(go).text = if (n == 0) "Aucune recette" else if (n == 1) "Voir 1 recette" else "Voir $n recettes"
+                Ui.chipText(go).text = if (n == 0) tr("Aucune recette") else if (n == 1) tr("Voir 1 recette") else tr("Voir %d recettes", n)
                 Ui.setButtonEnabled(go, n > 0)
-                if (list.isNotEmpty()) note.text = "${list.size} ingrédient" + (if (list.size > 1) "s" else "") + " · $full avec tout, $near presque"
+                if (list.isNotEmpty()) note.text = tr("%s · %d avec tout, %d presque", countText, full, near)
             }
         }
     }
@@ -254,7 +261,7 @@ class FridgeScreen(a: MainActivity) : Screen(a) {
 
 /** Recettes possibles : d'abord celles où tout y est, puis celles où il manque une ou deux choses. */
 class FridgeResults(a: MainActivity, private val found: List<Fridge.Found>, private val count: Int) : Screen(a) {
-    override val title = "Avec ce que j'ai"
+    override val title get() = tr("Avec ce que j'ai")
     override val tab = "accueil"
 
     override fun build(): View {
@@ -262,9 +269,9 @@ class FridgeResults(a: MainActivity, private val found: List<Fridge.Found>, priv
         col.setPadding(Ui.u(20), Ui.u(4), Ui.u(20), Ui.u(24))
         val full = found.filter { it.missing.isEmpty() }
         val near = found.filter { it.missing.size in 1..2 }
-        block(col, if (full.size == 1) "1 recette avec tout" else "${full.size} recettes avec tout", full.take(24))
-        block(col, "Il manque une ou deux choses", near.take(24))
-        if (full.size + near.size < FEW) block(col, "Il manque trois ou quatre choses", found.filter { it.missing.size in 3..4 }.take(18))
+        block(col, if (full.size == 1) tr("1 recette avec tout") else tr("%d recettes avec tout", full.size), full.take(24))
+        block(col, tr("Il manque une ou deux choses"), near.take(24))
+        if (full.size + near.size < FEW) block(col, tr("Il manque trois ou quatre choses"), found.filter { it.missing.size in 3..4 }.take(18))
         return Ui.scroll(c, col)
     }
 
@@ -284,7 +291,7 @@ class FridgeResults(a: MainActivity, private val found: List<Fridge.Found>, priv
             val line = Ui.horizontal(c, Gravity.TOP)
             for (k in 0..2) {
                 val f = three.getOrNull(k)
-                val v = if (f == null) View(c) else Parts.recipeCard(c, a.app.recipes, f.entry, if (f.missing.isEmpty()) "Tout y est" else "Il manque : " + f.missing.joinToString(", ")) { a.openRecipe(f.entry.id) }
+                val v = if (f == null) View(c) else Parts.recipeCard(c, a.app.recipes, f.entry, if (f.missing.isEmpty()) tr("Tout y est") else tr("Il manque : %s", f.missing.joinToString(", ")), ok = f.missing.isEmpty()) { a.openRecipe(f.entry.id) }
                 line.addView(v, LinearLayout.LayoutParams(0, if (f == null) 1 else Ui.WRAP, 1f).apply { if (k < 2) rightMargin = Ui.u(14) })
             }
             col.addView(line, Ui.lp(Ui.MATCH, Ui.WRAP, b = 14))

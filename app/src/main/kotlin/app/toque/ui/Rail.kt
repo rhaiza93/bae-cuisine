@@ -11,6 +11,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import app.toque.core.i18n.tr
 import app.toque.core.recipes.SearchIndex
 import app.toque.recipes.RecipeRepo
 
@@ -29,12 +30,12 @@ class Rail(private val a: MainActivity) : LinearLayout(a) {
         logo.gravity = Gravity.CENTER
         logo.background = Ui.round(Ui.ACCENT, 16f)
         addView(logo, LayoutParams(Ui.u(56), Ui.u(56)))
-        tab("accueil", "Accueil", Icon.Kind.HOME)
-        tab("recettes", "Recettes", Icon.Kind.BOOK)
-        tab("semaine", "Semaine", Icon.Kind.CALENDAR)
-        tab("robot", "Robot", Icon.Kind.POT)
+        tab("accueil", tr("Accueil"), Icon.Kind.HOME)
+        tab("recettes", tr("Recettes"), Icon.Kind.BOOK)
+        tab("semaine", tr("Semaine"), Icon.Kind.CALENDAR)
+        tab("robot", tr("Robot"), Icon.Kind.POT)
         addView(View(a), LayoutParams(1, 0, 1f))
-        tab("reglages", "Réglages", Icon.Kind.SETTINGS)
+        tab("reglages", tr("Réglages"), Icon.Kind.SETTINGS)
     }
 
     private fun tab(key: String, label: String, kind: Icon.Kind) {
@@ -101,12 +102,12 @@ object Parts {
     }
 
     /** Carte de recette : photo, titre, une ligne d'infos. */
-    fun recipeCard(c: Context, repo: RecipeRepo, e: SearchIndex.Entry, line: String = "", click: () -> Unit): LinearLayout {
+    fun recipeCard(c: Context, repo: RecipeRepo, e: SearchIndex.Entry, line: String = "", ok: Boolean = false, click: () -> Unit): LinearLayout {
         val card = Ui.vertical(c)
         card.background = Ui.pressable(Ui.round(Ui.SURFACE, 22f), 22f)
         card.addView(photo(c, repo, e.title, e.image, 22f, Ui.u(240), true), LinearLayout.LayoutParams(Ui.MATCH, Ui.u(124)))
         card.addView(Ui.ellipsize(Ui.text(c, e.title, 18f, Ui.TEXT, Ui.MEDIUM), 2).apply { minLines = 2 }, Ui.lp(l = 16, t = 12, r = 14))
-        card.addView(Ui.ellipsize(Ui.text(c, line.ifEmpty { meta(e) }, 15f, if (line.startsWith("Tout")) Ui.OK else Ui.TEXT2)), Ui.lp(l = 16, t = 4, r = 14, b = 14))
+        card.addView(Ui.ellipsize(Ui.text(c, line.ifEmpty { meta(e) }, 15f, if (ok) Ui.OK else Ui.TEXT2)), Ui.lp(l = 16, t = 4, r = 14, b = 14))
         card.isClickable = true
         card.contentDescription = e.title
         card.setOnClickListener { click() }
@@ -128,14 +129,14 @@ object Parts {
     fun shade(): GradientDrawable = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0xE6000000.toInt(), 0x66000000, 0x00000000))
 
     fun stops(e: SearchIndex.Entry): String = when {
-        e.stops <= 0 -> "Tout seul"
-        e.stops == 1 -> "1 arrêt"
-        else -> "${e.stops} arrêts"
+        e.stops <= 0 -> tr("Tout seul")
+        e.stops == 1 -> tr("1 arrêt")
+        else -> tr("%d arrêts", e.stops)
     }
 
-    fun meta(e: SearchIndex.Entry): String = listOf(if (e.totalMinutes > 0) minutes(e.totalMinutes) else "", e.cuisine).filter { it.isNotEmpty() }.joinToString(" · ")
+    fun meta(e: SearchIndex.Entry): String = listOf(if (e.totalMinutes > 0) minutes(e.totalMinutes) else "", tr(e.cuisine)).filter { it.isNotEmpty() }.joinToString(" · ")
 
-    fun minutes(m: Int): String = if (m < 60) "$m min" else if (m % 60 == 0) "${m / 60} h" else "${m / 60} h ${"%02d".format(m % 60)}"
+    fun minutes(m: Int): String = if (m < 60) tr("%d min", m) else if (m % 60 == 0) tr("%d h", m / 60) else tr("%d h %02d", m / 60, m % 60)
 
     fun title(c: Context, s: String, size: Float = 34f): TextView = Ui.text(c, s, size, Ui.TEXT, Ui.DISPLAY)
 }

@@ -11,6 +11,7 @@ import app.toque.core.machine.Verdict
 import app.toque.core.recipes.Ingredient
 import app.toque.core.recipes.IngredientGroup
 import app.toque.core.recipes.Recipe
+import app.toque.core.recipes.RecipeTranslator
 import app.toque.core.recipes.Step
 import app.toque.core.recipes.StepMachine
 import app.toque.core.recipes.StepProgram
@@ -437,5 +438,31 @@ class CookEngineTest {
         assertNull(e.start(plan, false))
         assertEquals("Une cuisson est déjà en cours.", e.start(plan, false))
         assertEquals("Action inconnue.", e.control("danse"))
+    }
+
+    @Test fun translatedPlanExposesOriginalFieldsInEngineView() {
+        val x = EngineBench()
+        val canonPlan = StepAnalysis.plan(pancake)
+        assertNull(x.e.start(canonPlan, hotBlendOk = false, from = "téléphone"))
+        assertNull(x.view()["origTitle"])
+        x.e.control("stop")
+        x.e.control("clear")
+
+        val enRecipe = RecipeTranslator.translate(pancake, "en")
+        val dispPlan = RecipeTranslator.translatePlan(canonPlan, enRecipe)
+        assertNull(x.e.start(dispPlan, hotBlendOk = false, from = "téléphone"))
+        val addView = x.view()
+        assertEquals("Pâte à crêpes", addView["origTitle"])
+        assertEquals("Mettre 200 g de farine dans le bol.", addView["origText"])
+        assertEquals("farine", addView["origAddLabel"])
+        assertEquals("Mixer.", addView["origNext"])
+
+        x.e.control("added")
+        x.run(5_500)
+        val cookView = x.view()
+        assertEquals(CookEngine.COOKING, cookView["phase"])
+        assertEquals("Mixer.", cookView["origText"])
+        val nextStop = cookView["nextStop"] as Map<*, *>
+        assertEquals("Ajouter 100 ml de lait.", nextStop["origText"])
     }
 }

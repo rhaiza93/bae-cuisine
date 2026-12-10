@@ -1,5 +1,7 @@
 package app.toque.core.cook
 
+import app.toque.core.i18n.I18n
+import app.toque.core.i18n.tr
 import app.toque.core.recipes.Recipe
 import kotlin.math.roundToLong
 
@@ -39,7 +41,8 @@ object BowlLoad {
         val load = base * k
         if (load <= maxOf(MAX_G, base)) return null
         val kg = (load / 100).roundToLong() / 10.0
-        return "Trop pour le bol : environ " + jsNumber(kg).replace(".", ",") + " kg d'ingrédients (2,2 kg maximum). Fais-le en deux fois."
+        val num = if (I18n.code == "en") jsNumber(kg) else jsNumber(kg).replace(".", ",")
+        return tr("Trop pour le bol : environ %s kg d'ingrédients (2,2 kg maximum). Fais-le en deux fois.", num)
     }
 
     /** Recette ajustée : les pesées suivent ; les temps et réglages restent ceux de la recette. */

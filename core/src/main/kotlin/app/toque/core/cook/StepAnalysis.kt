@@ -31,6 +31,8 @@ class CookStep(
     /** Mixage d'un contenu chaud (à confirmer). */
     val hot: Boolean,
     val timerMinutes: Int,
+    val origText: String = "",
+    val origWeighLabel: String = "",
 )
 
 /** Recette analysée : ce que le moteur de cuisson déroule. */
@@ -41,6 +43,7 @@ class CookPlan(
     val hotBlend: Boolean,
     /** Arrêts après le premier réglage machine (le chargement initial est attendu). */
     val stops: Int,
+    val origTitle: String = "",
 )
 
 /** Portage d'analyze() de tools/web-dev/autonomie.js : type d'arrêt de chaque étape. */

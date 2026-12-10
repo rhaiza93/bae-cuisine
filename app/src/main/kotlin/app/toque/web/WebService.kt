@@ -6,6 +6,7 @@ import app.toque.core.cook.CookPlan
 import app.toque.core.cook.CookStep
 import app.toque.core.cook.StepAnalysis
 import app.toque.core.cook.Stop
+import app.toque.core.i18n.tr
 import app.toque.core.json.list
 import app.toque.core.json.obj
 import app.toque.core.machine.Accessory
@@ -15,6 +16,7 @@ import app.toque.core.recipes.IngredientGroup
 import app.toque.core.recipes.Recipe
 import app.toque.core.recipes.RecipeCleaner
 import app.toque.core.recipes.RecipeSource
+import app.toque.core.recipes.RecipeTranslator
 import app.toque.core.recipes.Step
 import app.toque.core.recipes.StepMachine
 import app.toque.core.recipes.StepProgram
@@ -26,6 +28,7 @@ import app.toque.web.UserStore.Companion.truthy
 /** Recettes vues par les commandes du téléphone (RecipeRepo sur le robot, faux dans les tests). */
 interface RecipeStore {
     fun get(id: String): Recipe?
+    fun getCanonical(id: String): Recipe? = get(id)
     fun setFavorite(id: String, on: Boolean)
     /** Recette créée sur le téléphone (déjà validée). */
     fun saveUser(r: Recipe)
@@ -55,14 +58,14 @@ class WebService(
      */
     private fun importCookomix(url: String): WebBackend.Outcome {
         val page = app.toque.core.recipes.Cookomix.normalize(url)
-            ?: return err(400, "Colle le lien d'une recette cookomix.com (https://www.cookomix.com/recettes/…).")
+            ?: return err(400, tr("Colle le lien d'une recette cookomix.com (https://www.cookomix.com/recettes/…)."))
         val html = try {
             app.toque.Http.get(page, mapOf("Accept" to "text/html"), timeoutMs = 20_000, maxBytes = 3 * 1024 * 1024).body
         } catch (e: Exception) {
-            return err(502, "Cookomix ne répond pas : vérifie le Wi-Fi du robot, puis réessaie.")
+            return err(502, tr("Cookomix ne répond pas : vérifie le Wi-Fi du robot, puis réessaie."))
         }
         val r = app.toque.core.recipes.Cookomix.parse(html, page)
-            ?: return err(422, "Pas de recette lisible sur cette page.")
+            ?: return err(422, tr("Pas de recette lisible sur cette page."))
         return ok("recipe" to linkedMapOf(
             "title" to r.title, "servings" to r.servings, "totalMinutes" to r.totalMinutes,
             "ingredients" to r.ingredients, "steps" to r.steps, "image" to r.image, "source" to r.source,
@@ -77,29 +80,29 @@ class WebService(
         "/api/warm" -> warm(b)
         "/api/reminders" -> {
             val raw = b["reminders"]
-            if (raw != null && (raw !is List<*> || raw.any { it !is Map<*, *> })) err(400, "Rappels invalides.")
-            else store.addReminders((raw as? List<*>)?.map { it.obj() } ?: listOf(b))?.let { err(if (it.startsWith("Trop")) 409 else 400, it) } ?: ok()
+            if (raw != null && (raw !is List<*> || raw.any { it !is Map<*, *> })) err(400, tr("Rappels invalides."))
+            else store.addReminders((raw as? List<*>)?.map { it.obj() } ?: listOf(b))?.let { err(if (it == tr("Trop de rappels programmés (20 au plus).")) 409 else 400, it) } ?: ok()
         }
         "/api/reminders/delete" -> { store.deleteReminders(str(b["id"]), str(b["group"])); ok() }
         "/api/favorite" -> {
             val id = b["id"] as? String
-            if (id == null || recipes.get(id) == null) err(404, "Recette introuvable")
+            if (id == null || recipes.get(id) == null) err(404, tr("Recette introuvable"))
             else { recipes.setFavorite(id, truthy(b["on"])); ok() }
         }
         "/api/settings" -> { val s = store.saveSettings(b["settings"].obj()); WebBackend.Outcome(200, s) }
-        "/api/ntfy-test" -> if (!store.ntfyOn()) err(409, "Active d'abord les alertes.")
-            else { ntfy?.invoke("Bae Cuisine", "Test : les alertes arrivent bien sur ce téléphone.", 3); ok() }
+        "/api/ntfy-test" -> if (!store.ntfyOn()) err(409, tr("Active d'abord les alertes."))
+            else { ntfy?.invoke("Bae Cuisine", tr("Test : les alertes arrivent bien sur ce téléphone."), 3); ok() }
         "/api/week" -> { val rev = store.saveWeek(b["week"]) { recipes.get(it) != null }; ok("rev" to rev) }
         "/api/notes" -> {
             val id = b["id"] as? String
-            if (id == null || recipes.get(id) == null) err(404, "Recette introuvable")
+            if (id == null || recipes.get(id) == null) err(404, tr("Recette introuvable"))
             else WebBackend.Outcome(200, linkedMapOf("ok" to true, "note" to store.note(id, b)))
         }
         "/api/recipes" -> saveRecipe(b["recipe"].obj())
         "/api/import/cookomix" -> importCookomix(str(b["url"]))
         "/api/recipes/delete" -> {
             val id = str(b["id"])
-            if (!id.startsWith("user-")) err(400, "Seules tes recettes peuvent être supprimées.")
+            if (!id.startsWith("user-")) err(400, tr("Seules tes recettes peuvent être supprimées."))
             else { recipes.deleteUser(id); store.bump(); ok() }
         }
         else -> null
@@ -108,13 +111,16 @@ class WebService(
     // ------------------------------------------------------------------ cuisson
 
     private fun cook(b: Map<String, Any?>): WebBackend.Outcome {
-        val r0 = (b["id"] as? String)?.let { recipes.get(it) } ?: return err(404, "Recette introuvable")
+        val r0 = (b["id"] as? String)?.let { recipes.get(it) } ?: return err(404, tr("Recette introuvable"))
+        val canon0 = recipes.getCanonical(r0.id) ?: r0
         val k = BowlLoad.factor(b["scale"])
-        BowlLoad.check(r0, k)?.let { return err(409, it) }
+        BowlLoad.check(canon0, k)?.let { return err(409, it) }
         val r = BowlLoad.scaled(r0, k)
+        val rc = if (canon0 === r0) r else BowlLoad.scaled(canon0, k)
+        val plan = if (rc === r) StepAnalysis.plan(r) else RecipeTranslator.translatePlan(StepAnalysis.plan(rc), r)
         val at = num(b["at"]).let { if (it.isNaN()) 0 else it.toInt().coerceIn(0, 500) }
         val left = num(b["remainingMs"]).let { if (it.isNaN()) 0L else it.toLong().coerceIn(0, 6 * 3_600_000L) }
-        return engine.start(StepAnalysis.plan(r), truthy(b["hotBlendOk"]), if (b["screen"] == true) "robot" else "téléphone", k, at, left).toOutcome()
+        return engine.start(plan, truthy(b["hotBlendOk"]), if (b["screen"] == true) "robot" else "téléphone", k, at, left).toOutcome()
     }
 
     /**
@@ -124,13 +130,13 @@ class WebService(
     private fun manual(b: Map<String, Any?>): WebBackend.Outcome {
         val m = when (val x = manualSetting(b)) { is String -> return err(400, x); else -> x as StepMachine }
         val s = snapshot()
-        if (s.lidOpen) return err(409, "Ferme le couvercle avant de démarrer.")
-        if (m.program == StepProgram.TURBO && s.actualTempC >= 60) return err(409, "Turbo refusé : le contenu est encore à ${s.actualTempC} °C (60 °C maximum).")
+        if (s.lidOpen) return err(409, tr("Ferme le couvercle avant de démarrer."))
+        if (m.program == StepProgram.TURBO && s.actualTempC >= 60) return err(409, tr("Turbo refusé : le contenu est encore à %d °C (60 °C maximum).", s.actualTempC))
         val hot = ((m.program == StepProgram.MANUAL && m.tempC == 0 && m.speed >= 4) || m.program == StepProgram.KNEAD) && s.actualTempC >= 60
         val label = str(b["label"]).take(60)
-        val text = label.ifEmpty { "Réglage manuel" }
-        if (!RecipeCleaner.safe(Recipe(id = "manuel", title = "manuel", steps = listOf(Step(text, m))))) return err(400, "Réglage hors des limites de sécurité du robot.")
-        val plan = CookPlan("manuel", "Mode manuel · " + label.ifEmpty { "réglage libre" }, listOf(CookStep(text, m, null, Stop.AUTO, false, 0)), hot, 0)
+        val text = label.ifEmpty { tr("Réglage manuel") }
+        if (!RecipeCleaner.safe(Recipe(id = "manuel", title = "manuel", steps = listOf(Step(text, m))))) return err(400, tr("Réglage hors des limites de sécurité du robot."))
+        val plan = CookPlan("manuel", tr("Mode manuel · %s", label.ifEmpty { tr("réglage libre") }), listOf(CookStep(text, m, null, Stop.AUTO, false, 0)), hot, 0)
         return engine.start(plan, truthy(b["hotBlendOk"]), "téléphone").toOutcome()
     }
 
@@ -141,15 +147,15 @@ class WebService(
      */
     private fun warm(b: Map<String, Any?>): WebBackend.Outcome {
         val min = num(b["minutes"]).let { if (it.isNaN()) 0 else Math.round(it).toInt() }
-        if (min !in 5..60) return err(400, "Maintien au chaud : de 5 à 60 minutes.")
+        if (min !in 5..60) return err(400, tr("Maintien au chaud : de 5 à 60 minutes."))
         val s = snapshot()
-        if (!s.bowlDetected) return err(409, "Mets le bol en place.")
-        if (s.lidOpen) return err(409, "Ferme le couvercle avant de démarrer.")
-        if (s.weightG < 150) return err(409, "Le bol semble vide : pas de chauffe à vide (150 g minimum).")
+        if (!s.bowlDetected) return err(409, tr("Mets le bol en place."))
+        if (s.lidOpen) return err(409, tr("Ferme le couvercle avant de démarrer."))
+        if (s.weightG < 150) return err(409, tr("Le bol semble vide : pas de chauffe à vide (150 g minimum)."))
         val m = StepMachine(StepProgram.MANUAL, seconds = min * 60, speed = 1, tempC = 60, reverse = true)
-        val text = "Maintien au chaud à 60 °C"
-        if (!RecipeCleaner.safe(Recipe(id = "manuel", title = "manuel", steps = listOf(Step(text, m))))) return err(400, "Réglage hors des limites de sécurité du robot.")
-        val plan = CookPlan("manuel", "Maintien au chaud · 60 °C", listOf(CookStep(text, m, null, Stop.AUTO, false, 0)), false, 0)
+        val text = tr("Maintien au chaud à 60 °C")
+        if (!RecipeCleaner.safe(Recipe(id = "manuel", title = "manuel", steps = listOf(Step(text, m))))) return err(400, tr("Réglage hors des limites de sécurité du robot."))
+        val plan = CookPlan("manuel", tr("Maintien au chaud · 60 °C"), listOf(CookStep(text, m, null, Stop.AUTO, false, 0)), false, 0)
         return engine.start(plan, false, "téléphone").toOutcome()
     }
 
@@ -180,16 +186,16 @@ class WebService(
             totalMinutes = num(b["totalMinutes"]).let { if (it.isNaN()) 0.0 else it }.coerceAtLeast(0.0).toInt(),
             difficulty = 1, source = RecipeSource.USER, image = "",
             tags = b["tags"].list().filterIsInstance<String>().take(10).map { it.take(30) },
-            ingredients = listOf(IngredientGroup("", items)), steps = steps, author = "Moi", notes = str(b["notes"]).take(1000),
+            ingredients = listOf(IngredientGroup("", items)), steps = steps, author = tr("Moi"), notes = str(b["notes"]).take(1000),
         )
-        if (r.title.isEmpty() || r.steps.isEmpty()) return err(400, "Il faut un titre et au moins une étape.")
-        if (r.steps.none { it.machine != null }) return err(400, "Ajoute au moins une étape avec un réglage du robot.")
-        if (!RecipeCleaner.safe(r)) return err(400, "Un réglage sort des limites de sécurité du robot (vitesse 3 max en chauffant, Turbo seulement à froid, 99 min max).")
+        if (r.title.isEmpty() || r.steps.isEmpty()) return err(400, tr("Il faut un titre et au moins une étape."))
+        if (r.steps.none { it.machine != null }) return err(400, tr("Ajoute au moins une étape avec un réglage du robot."))
+        if (!RecipeCleaner.safe(r)) return err(400, tr("Un réglage sort des limites de sécurité du robot (vitesse 3 max en chauffant, Turbo seulement à froid, 99 min max)."))
         // plafonds (mémoire du robot) : 150 recettes créées, 32 Ko de texte chacune
         val size = r.title.length + r.notes.length + r.steps.sumOf { it.text.length + 60 } + items.sumOf { it.name.length + it.qty.length + it.unit.length + 40 }
-        if (size > 32_000) return err(413, "Recette trop longue (32 Ko de texte maximum).")
+        if (size > 32_000) return err(413, tr("Recette trop longue (32 Ko de texte maximum)."))
         val ids = recipes.userIds()
-        if (id !in ids && ids.size >= 150) return err(409, "150 recettes créées au maximum : supprimes-en une.")
+        if (id !in ids && ids.size >= 150) return err(409, tr("150 recettes créées au maximum : supprimes-en une."))
         recipes.saveUser(r)
         store.bump()
         return ok("id" to id)
@@ -250,25 +256,25 @@ class WebService(
             val program = str(b["program"])
             if (program == "turbo") {
                 val n = int(b["pulses"])
-                if (!(n >= 1 && n <= 10)) return "Turbo : de 1 à 10 impulsions."
-                if (b["accessory"] == "whisk") return "Pas de Turbo avec le fouet."
+                if (!(n >= 1 && n <= 10)) return tr("Turbo : de 1 à 10 impulsions.")
+                if (b["accessory"] == "whisk") return tr("Pas de Turbo avec le fouet.")
                 return StepMachine(StepProgram.TURBO, seconds = n.toInt(), speed = 10, pulses = n.toInt())
             }
             val seconds = int(b["seconds"])
-            if (!(seconds >= 1)) return "Durée manquante."
+            if (!(seconds >= 1)) return tr("Durée manquante.")
             val sec = seconds.coerceAtMost(1e6).toInt()
             when (program) {
                 "petrir" -> return StepMachine(StepProgram.KNEAD, seconds = sec)
                 "vapeur" -> return StepMachine(StepProgram.STEAM, seconds = sec)
                 "rissoler" -> return StepMachine(StepProgram.TOAST, seconds = sec)
                 "manuel" -> Unit
-                else -> return "Programme inconnu."
+                else -> return tr("Programme inconnu.")
             }
             val speed = int(b["speed"])
             val t = b["tempC"]
             val tempC = if (t == null || t == 0L || t == "" || t == false || t == 0.0) 0.0 else int(t)
-            if (!(speed >= 1 && speed <= 10)) return "Vitesse de 1 à 10."
-            if (tempC.isNaN() || tempC.toInt() !in TEMPS_OK) return "Température non proposée par le robot."
+            if (!(speed >= 1 && speed <= 10)) return tr("Vitesse de 1 à 10.")
+            if (tempC.isNaN() || tempC.toInt() !in TEMPS_OK) return tr("Température non proposée par le robot.")
             return StepMachine(StepProgram.MANUAL, seconds = sec, speed = speed.toInt(), tempC = tempC.toInt(), reverse = truthy(b["reverse"]),
                 accessory = if (b["accessory"] == "whisk") Accessory.WHISK else Accessory.BLADE)
         }

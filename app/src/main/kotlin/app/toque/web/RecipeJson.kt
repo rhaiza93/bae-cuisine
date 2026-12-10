@@ -2,6 +2,7 @@ package app.toque.web
 
 import app.toque.core.recipes.Recipe
 import app.toque.core.recipes.RecipeCodec
+import app.toque.core.recipes.RecipeTranslator
 import app.toque.core.cook.Norm
 import app.toque.core.cook.StepAnalysis
 import java.util.Locale
@@ -43,12 +44,49 @@ object RecipeJson {
         ).apply { if (favorite) put("favorite", true) }
     }
 
-    fun detail(r: Recipe, favorite: Boolean): Map<String, Any?> {
-        val a = analyze(r)
+    fun detail(r: Recipe, favorite: Boolean, canonical: Recipe = r): Map<String, Any?> {
+        val canonPlan = StepAnalysis.plan(canonical)
+        val plan = if (canonical === r) canonPlan else RecipeTranslator.translatePlan(canonPlan, r)
         val enc = RecipeCodec.toMap(r)
-        return summary(r, favorite, a).apply {
+        val canonAll = canonical.allIngredients
+        @Suppress("UNCHECKED_CAST")
+        val rawGroups = enc["ingredients"] as List<Map<String, Any?>>
+        val ingredientsOut = if (canonical === r) rawGroups else run {
+            val canonGroupTitles = canonical.ingredients.map { it.title }
+            var idx = 0
+            rawGroups.mapIndexed { gi, g ->
+                val items = (g["items"] as List<Map<String, Any?>>).map { it ->
+                    val orig = canonAll.getOrNull(idx++)?.name
+                    if (orig != null && orig != it["name"]) LinkedHashMap(it).apply { put("orig", orig) } else it
+                }
+                LinkedHashMap(g).apply {
+                    put("items", items)
+                    val origG = canonGroupTitles.getOrNull(gi)
+                    if (origG != null && origG != g["group"]) put("origGroup", origG)
+                }
+            }
+        }
+        val encodedSteps = enc["steps"] as List<*>
+        val steps = plan.steps.mapIndexed { i, s ->
+            @Suppress("UNCHECKED_CAST")
+            LinkedHashMap(encodedSteps[i] as Map<String, Any?>).apply {
+                put("stop", s.stop); put("hot", s.hot); put("timerMinutes", s.timerMinutes)
+                val cs = canonical.steps.getOrNull(i)
+                if (cs != null && cs.text != s.text) put("orig", cs.text)
+                val ow = cs?.weigh?.label
+                if (ow != null && ow != s.weigh?.label) {
+                    (this["weigh"] as? Map<*, *>)?.let { w -> put("weigh", LinkedHashMap<Any?, Any?>(w).apply { put("orig", ow) }) }
+                }
+            }
+        }
+        return summary(r, favorite, Analysis(steps, plan.hotBlend, plan.stops), RecipeClass.classify(canonical)).apply {
+            if (canonical !== r) {
+                put("origTitle", canonical.title)
+                if (canonical.notes.isNotBlank() && canonical.notes != r.notes) put("origNotes", canonical.notes)
+                put("translated", true)
+            }
             put("totalMinutes", r.totalMinutes); put("prepMinutes", r.prepMinutes); put("notes", r.notes); put("author", r.author)
-            put("ingredients", enc["ingredients"]); put("steps", a.steps); put("hotBlend", a.hotBlend)
+            put("ingredients", ingredientsOut); put("steps", steps); put("hotBlend", plan.hotBlend)
             put("imageCredit", ""); put("nutrition", null)
         }
     }

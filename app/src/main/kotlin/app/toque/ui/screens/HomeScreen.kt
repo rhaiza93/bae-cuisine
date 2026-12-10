@@ -7,6 +7,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.toque.core.i18n.I18n
+import app.toque.core.i18n.tr
 import app.toque.core.machine.Snapshot
 import app.toque.core.recipes.RecipeFilter
 import app.toque.core.recipes.SearchIndex
@@ -58,7 +59,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         val txt = Ui.horizontal(c, Gravity.BOTTOM)
         txt.setPadding(Ui.u(22), 0, Ui.u(18), Ui.u(20))
         val col = Ui.vertical(c)
-        col.addView(Ui.text(c, "Idée du jour", 16f, Ui.TEXT))
+        col.addView(Ui.text(c, tr("Idée du jour"), 16f, Ui.TEXT))
         heroTitle = Ui.ellipsize(Parts.title(c, "", 32f), 2)
         col.addView(heroTitle, Ui.lp(t = 4))
         heroMeta = Ui.text(c, "", 17f, 0xFFD8D2CA.toInt())
@@ -78,15 +79,15 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         search.setPadding(Ui.u(20), 0, Ui.u(20), 0)
         search.background = Ui.pressable(Ui.round(Ui.SURFACE, 20f, Ui.ACCENT, 1.5f), 20f)
         search.addView(Icon(c, Icon.Kind.SPARKLES, Ui.ACCENT), LinearLayout.LayoutParams(Ui.u(26), Ui.u(26)).apply { rightMargin = Ui.u(14) })
-        search.addView(Ui.text(c, "J'ai envie de…", 21f, Ui.TEXT2))
+        search.addView(Ui.text(c, tr("J'ai envie de…"), 21f, Ui.TEXT2))
         search.isClickable = true
         search.setOnClickListener { a.push(WishScreen(a)) }
         right.addView(search, Ui.lp(Ui.MATCH, Ui.u(66)))
         val chips = Ui.horizontal(c)
         val quick = listOf<Triple<String, Icon.Kind, () -> Screen>>(
-            Triple("Rapide", Icon.Kind.CLOCK) { RecipesScreen(a, start = RecipeFilter(maxMinutes = 30)) },
-            Triple("Favoris", Icon.Kind.STAR) { RecipesScreen(a, start = RecipeFilter(favoritesOnly = true)) },
-            Triple("Mon frigo", Icon.Kind.FRIDGE) { FridgeScreen(a) },
+            Triple(tr("Rapide"), Icon.Kind.CLOCK) { RecipesScreen(a, start = RecipeFilter(maxMinutes = 30)) },
+            Triple(tr("Favoris"), Icon.Kind.STAR) { RecipesScreen(a, start = RecipeFilter(favoritesOnly = true)) },
+            Triple(tr("Mon frigo"), Icon.Kind.FRIDGE) { FridgeScreen(a) },
         )
         for ((k, q) in quick.withIndex()) {
             val t = Ui.horizontal(c, Gravity.CENTER)
@@ -103,8 +104,8 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         right.addView(tiles, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f).apply { topMargin = Ui.u(18) })
 
         val head = Ui.horizontal(c)
-        head.addView(Ui.text(c, "Cuisines du monde", 21f, Ui.TEXT, Ui.MEDIUM), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
-        val all = Ui.text(c, "Tout voir", 17f, Ui.ACCENT, Ui.MEDIUM).apply { setPadding(Ui.u(10), Ui.u(6), 0, Ui.u(6)) }
+        head.addView(Ui.text(c, tr("Cuisines du monde"), 21f, Ui.TEXT, Ui.MEDIUM), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        val all = Ui.text(c, tr("Tout voir"), 17f, Ui.ACCENT, Ui.MEDIUM).apply { setPadding(Ui.u(10), Ui.u(6), 0, Ui.u(6)) }
         all.isClickable = true
         all.setOnClickListener { a.openTab("recettes") }
         head.addView(all)
@@ -142,9 +143,9 @@ class HomeScreen(a: MainActivity) : Screen(a) {
     }
 
     private fun greeting(): String = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
-        in 5..11 -> "Bonjour"
-        in 12..17 -> "Bon après-midi"
-        else -> "Bonsoir"
+        in 5..11 -> tr("Bonjour")
+        in 12..17 -> tr("Bon après-midi")
+        else -> tr("Bonsoir")
     } + " · " + SimpleDateFormat("EEEE d MMMM", I18n.locale).format(Date())
 
     private fun refresh() {
@@ -153,7 +154,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         tiles.removeAllViews()
         world.removeAllViews()
         if (all.isEmpty()) {
-            heroTitle.text = "Chargement des recettes…"
+            heroTitle.text = tr("Chargement des recettes…")
             heroMeta.text = ""
             return
         }
@@ -174,10 +175,10 @@ class HomeScreen(a: MainActivity) : Screen(a) {
             box.addView(View(c).apply { background = Parts.shade() }, Ui.flp())
             val t = Ui.vertical(c)
             t.setPadding(Ui.u(16), 0, Ui.u(16), Ui.u(12))
-            t.addView(Parts.title(c, theme, 26f))
+            t.addView(Parts.title(c, tr(theme), 26f))
             box.addView(t, Ui.flp(Ui.MATCH, Ui.WRAP, Gravity.BOTTOM))
             box.isClickable = true
-            box.contentDescription = theme
+            box.contentDescription = tr(theme)
             box.setOnClickListener { a.push(RecipesScreen(a, start = RecipeFilter(theme = theme))) }
             tiles.addView(box, LinearLayout.LayoutParams(0, Ui.MATCH, 1f).apply { if (k == 0) rightMargin = Ui.u(12) })
         }
@@ -186,9 +187,9 @@ class HomeScreen(a: MainActivity) : Screen(a) {
             val col = Ui.vertical(c, Gravity.CENTER_HORIZONTAL)
             val pic = g.value.firstOrNull { it.image.isNotBlank() && a.app.recipes.thumbFile(it.image) != null }
             col.addView(Parts.photo(c, a.app.recipes, g.key, pic?.image ?: "", 36f, Ui.u(72)), LinearLayout.LayoutParams(Ui.u(72), Ui.u(72)))
-            col.addView(Ui.ellipsize(Ui.text(c, g.key, 16f, Ui.TEXT, Ui.MEDIUM)), Ui.lp(Ui.WRAP, Ui.WRAP, t = 8))
+            col.addView(Ui.ellipsize(Ui.text(c, tr(g.key), 16f, Ui.TEXT, Ui.MEDIUM)), Ui.lp(Ui.WRAP, Ui.WRAP, t = 8))
             col.isClickable = true
-            col.contentDescription = g.key
+            col.contentDescription = tr(g.key)
             col.setOnClickListener { a.push(RecipesScreen(a, start = RecipeFilter(cuisine = g.key))) }
             world.addView(col, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
         }
@@ -210,14 +211,14 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         st.visibility = if (guided != null || rem != null || meal != null || problem) View.VISIBLE else View.GONE
         when {
             guided != null -> {
-                stateTitle.text = if (started.size > 1) "${started.size} recettes en cours" else "Reprendre " + guided.title
-                stateSub.text = if (started.size > 1) started.joinToString(" · ") { it.title } else "Étape ${guided.step + 1} sur ${guided.steps} · " + app.toque.Sessions.since(guided.at)
+                stateTitle.text = if (started.size > 1) tr("%d recettes en cours", started.size) else tr("Reprendre %s", guided.title)
+                stateSub.text = if (started.size > 1) started.joinToString(" · ") { it.title } else tr("Étape %d sur %d", guided.step + 1, guided.steps) + " · " + app.toque.Sessions.since(guided.at)
             }
-            rem != null -> { stateTitle.text = rem.second; stateSub.text = "Rappel à " + SimpleDateFormat("HH:mm", I18n.locale).format(Date(rem.first)) }
-            meal != null -> { stateTitle.text = "Ce soir : $meal"; stateSub.text = "Prévu dans ta semaine" }
+            rem != null -> { stateTitle.text = rem.second; stateSub.text = tr("Rappel à %s", SimpleDateFormat("HH:mm", I18n.locale).format(Date(rem.first))) }
+            meal != null -> { stateTitle.text = tr("Ce soir : %s", meal); stateSub.text = tr("Prévu dans ta semaine") }
             else -> {
-                stateTitle.text = "Robot"
-                stateSub.text = if (s.hasFault) s.faultMessage else "Base non connectée · si ça dure, touche ici : Magisk › Superutilisateur › autorise Bae"
+                stateTitle.text = tr("Robot")
+                stateSub.text = if (s.hasFault) s.faultMessage else tr("Base non connectée · si ça dure, touche ici : Magisk › Superutilisateur › autorise Bae")
             }
         }
     }

@@ -17,6 +17,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import app.toque.core.i18n.tr
 
 /**
  * L'écran tactile du robot tremble de quelques pixels sous le doigt : avec le seuil d'Android (8 dp), un simple
@@ -248,9 +249,9 @@ object Ui {
     }
 
     fun duration(seconds: Int): String = when {
-        seconds < 60 -> "$seconds s"
-        seconds % 60 == 0 -> "${seconds / 60} min"
-        else -> "${seconds / 60} min ${seconds % 60} s"
+        seconds < 60 -> tr("%d s", seconds)
+        seconds % 60 == 0 -> tr("%d min", seconds / 60)
+        else -> tr("%d min %d s", seconds / 60, seconds % 60)
     }
 
     /** Couleur liée à une température : froid -> bleu, tiède -> orange, chaud -> rouge. */

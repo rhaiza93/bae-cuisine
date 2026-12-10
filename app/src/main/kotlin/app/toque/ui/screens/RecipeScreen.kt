@@ -14,6 +14,8 @@ import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
 import app.toque.core.recipes.McOnline
 import app.toque.core.recipes.Recipe
+import app.toque.core.recipes.RecipeTranslator
+import app.toque.recipes.OnlineTranslator
 import app.toque.recipes.Reviews
 import app.toque.ui.Icon
 import app.toque.ui.ImageLoader
@@ -24,8 +26,13 @@ import app.toque.ui.Ui
 /** Fiche recette : ingrédients à gauche, étapes à droite, « Cuisiner » pour le pas-à-pas. */
 class RecipeScreen(a: MainActivity, private val recipe: Recipe, plan: app.toque.core.cook.CookPlan? = null) : Screen(a) {
     override val tab = "recettes"
-    override val title = recipe.title
-    private val plan = plan ?: StepAnalysis.plan(recipe)
+    override val title get() = shown.title
+    private val canonical: Recipe? = a.app.recipes.getCanonical(recipe.id)
+    private var shown: Recipe = recipe
+    private var plan = plan ?: a.app.recipes.plan(recipe)
+    private var showingOriginal = canonical != null && !a.app.recipes.translateEnabled()
+    private var currentTab = 0
+    private var translateLabel: TextView? = null
     private lateinit var favIcon: Icon
     private lateinit var favLabel: TextView
 
@@ -51,10 +58,10 @@ class RecipeScreen(a: MainActivity, private val recipe: Recipe, plan: app.toque.
             box.addView(Ui.text(c, label, 14f, Ui.TEXT2), Ui.lp(Ui.WRAP, Ui.WRAP, t = 2))
             meta.addView(box, LinearLayout.LayoutParams(0, Ui.u(58), 1f).apply { if (meta.childCount > 0) leftMargin = Ui.u(8) })
         }
-        if (recipe.totalMinutes > 0) fact(Parts.minutes(recipe.totalMinutes), "au total")
-        if (recipe.servings > 0) fact("${recipe.servings}", "personnes")
-        fact(when (recipe.difficulty) { 1 -> tr("Facile"); 2 -> tr("Moyen"); else -> tr("Difficile") }, "difficulté")
-        fact("${plan.stops}", if (plan.stops == 1) "arrêt" else "arrêts")
+        if (recipe.totalMinutes > 0) fact(Parts.minutes(recipe.totalMinutes), tr("au total"))
+        if (recipe.servings > 0) fact("${recipe.servings}", tr("personnes"))
+        fact(when (recipe.difficulty) { 1 -> tr("Facile"); 2 -> tr("Moyen"); else -> tr("Difficile") }, tr("difficulté"))
+        fact("${plan.stops}", if (plan.stops == 1) tr("arrêt") else tr("arrêts"))
         left.addView(meta, Ui.lp(Ui.MATCH, Ui.WRAP, t = 12))
 
         val fav = Ui.button(c, "", Ui.Style.SECONDARY, Icon.Kind.STAR, height = 54, textSize = 17f) { toggleFavorite() }
@@ -62,11 +69,33 @@ class RecipeScreen(a: MainActivity, private val recipe: Recipe, plan: app.toque.
         favLabel = Ui.text(c, "", 17f, Ui.TEXT, Ui.MEDIUM)
         fav.addView(favLabel, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { leftMargin = Ui.u(8) })
         val more = Ui.horizontal(c)
-        more.addView(Ui.button(c, "Prêt pour", Ui.Style.SECONDARY, Icon.Kind.CLOCK, height = 54, textSize = 17f) { RecipeSheets.ready(a, recipe) }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = Ui.u(8) })
+        more.addView(Ui.button(c, tr("Prêt pour"), Ui.Style.SECONDARY, Icon.Kind.CLOCK, height = 54, textSize = 17f) { RecipeSheets.ready(a, recipe) }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = Ui.u(8) })
         more.addView(fav, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
         left.addView(more, Ui.lp(Ui.MATCH, Ui.WRAP, t = 10))
-        if (recipe.id.startsWith("user-")) left.addView(Ui.button(c, "Modifier ma recette", Ui.Style.GHOST, Icon.Kind.SETTINGS, height = 50, textSize = 17f) { a.push(CreateScreen(a, recipe)) }, Ui.lp(Ui.MATCH, Ui.WRAP, t = 8))
-        else left.addView(Ui.button(c, "Il me manque un ingrédient", Ui.Style.GHOST, Icon.Kind.SWAP, height = 50, textSize = 17f) { RecipeSheets.missing(a, recipe) }, Ui.lp(Ui.MATCH, Ui.WRAP, t = 8))
+        if (recipe.id.startsWith("user-")) left.addView(Ui.button(c, tr("Modifier ma recette"), Ui.Style.GHOST, Icon.Kind.SETTINGS, height = 50, textSize = 17f) { a.push(CreateScreen(a, canonical ?: shown)) }, Ui.lp(Ui.MATCH, Ui.WRAP, t = 8))
+        else left.addView(Ui.button(c, tr("Il me manque un ingrédient"), Ui.Style.GHOST, Icon.Kind.SWAP, height = 50, textSize = 17f) { RecipeSheets.missing(a, shown, canonical) }, Ui.lp(Ui.MATCH, Ui.WRAP, t = 8))
+        if (I18n.code != "fr" && canonical != null && RecipeTranslator.looksFrench(canonical)) {
+            val trBtn = Ui.button(c, "", Ui.Style.GHOST, Icon.Kind.GLOBE, height = 46, textSize = 16f) { toggleRecipeTranslation() }
+            translateLabel = trBtn.getChildAt(1) as? TextView
+            updateTranslateButton()
+            left.addView(trBtn, Ui.lp(Ui.MATCH, Ui.WRAP, t = 4))
+            if (!showingOriginal && a.app.recipes.needsOnlineTranslation(recipe.id)) {
+                translateLabel?.text = tr("Traduction en cours…")
+                OnlineTranslator.upgradeAsync(a.app.recipes, a.app.log, recipe.id) {
+                    view.post {
+                        if (view.parent == null) return@post
+                        if (!showingOriginal) {
+                            a.app.recipes.get(recipe.id)?.let { updated ->
+                                shown = updated
+                                plan = a.app.recipes.plan(updated)
+                                showTab(currentTab)
+                            }
+                        }
+                        updateTranslateButton()
+                    }
+                }
+            }
+        }
         root.addView(left, LinearLayout.LayoutParams(Ui.u(320), Ui.MATCH).apply { rightMargin = Ui.u(18) })
 
         // ---- colonne droite : onglets
@@ -79,11 +108,11 @@ class RecipeScreen(a: MainActivity, private val recipe: Recipe, plan: app.toque.
         right.addView(panel, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f).apply { topMargin = Ui.u(8) })
         val go = Ui.horizontal(c)
         val started = a.app.sessions.of(recipe.id)
-        go.addView(Ui.button(c, if (started != null && !started.auto) "Reprendre (étape ${started.step + 1})" else "Pas à pas", Ui.Style.SECONDARY, Icon.Kind.LIST, height = 64, textSize = if (started != null && !started.auto) 17f else 20f) {
+        go.addView(Ui.button(c, if (started != null && !started.auto) tr("Reprendre (étape %d)", started.step + 1) else tr("Pas à pas"), Ui.Style.SECONDARY, Icon.Kind.LIST, height = 64, textSize = if (started != null && !started.auto) 17f else 20f) {
             val s = a.app.sessions.of(recipe.id)
             if (s != null && !s.auto) RecipeSheets.sessions(a, recipe.id) else a.push(CookScreen(a, recipe, 0))
         }, LinearLayout.LayoutParams(0, Ui.WRAP, 0.8f).apply { rightMargin = Ui.u(10) })
-        go.addView(Ui.button(c, if (started?.auto == true) "Reprendre (étape ${started.step + 1})" else "Lancer", Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 64, textSize = if (started?.auto == true) 18f else 20f) {
+        go.addView(Ui.button(c, if (started?.auto == true) tr("Reprendre (étape %d)", started.step + 1) else tr("Lancer"), Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 64, textSize = if (started?.auto == true) 18f else 20f) {
             val s = a.app.sessions.of(recipe.id)
             if (s != null && s.auto) RecipeSheets.sessions(a, recipe.id) else launch(plan.hotBlend)
         }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
@@ -98,13 +127,52 @@ class RecipeScreen(a: MainActivity, private val recipe: Recipe, plan: app.toque.
     private lateinit var panel: FrameLayout
     private val checked = HashSet<String>()
 
+    private fun updateTranslateButton() {
+        translateLabel?.text = if (showingOriginal) tr("Traduire la recette") else tr("Voir en français")
+    }
+
+    private fun toggleRecipeTranslation() {
+        val canon = canonical ?: return
+        if (!showingOriginal) {
+            showingOriginal = true
+            shown = canon
+            plan = StepAnalysis.plan(canon)
+            updateTranslateButton()
+            showTab(currentTab)
+            return
+        }
+        showingOriginal = false
+        val phrases = a.app.recipes.phrasesFor(I18n.code)
+        val cached = a.app.recipes.cachedTranslation(recipe.id, I18n.code, RecipeTranslator.hash(canon))
+        shown = RecipeTranslator.translate(canon, I18n.code, phrases, cached)
+        plan = a.app.recipes.plan(shown)
+        updateTranslateButton()
+        showTab(currentTab)
+        if (cached == null && !recipe.id.startsWith("perso-") && !recipe.id.startsWith("monde-")) {
+            translateLabel?.text = tr("Traduction en cours…")
+            OnlineTranslator.upgradeAsync(a.app.recipes, a.app.log, recipe.id) {
+                view.post {
+                    if (view.parent == null) return@post
+                    if (!showingOriginal) {
+                        val c2 = a.app.recipes.cachedTranslation(recipe.id, I18n.code, RecipeTranslator.hash(canon))
+                        shown = RecipeTranslator.translate(canon, I18n.code, a.app.recipes.phrasesFor(I18n.code), c2)
+                        plan = a.app.recipes.plan(shown)
+                        showTab(currentTab)
+                    }
+                    updateTranslateButton()
+                }
+            }
+        }
+    }
+
     private fun showTab(which: Int) {
+        currentTab = which
         tabsRow.removeAllViews()
         val api = McOnline.apiIdOf(recipe.id)
         val names = ArrayList<String>()
-        names += "Ingrédients · ${recipe.allIngredients.size}"
-        names += "En images"
-        if (api != null) names += "Avis"
+        names += tr("Ingrédients · %d", shown.allIngredients.size)
+        names += tr("En images")
+        if (api != null) names += tr("Avis")
         for ((k, n) in names.withIndex()) {
             val t = Ui.text(c, n, 17f, if (k == which) Ui.TEXT else Ui.TEXT2, Ui.MEDIUM).apply { gravity = Gravity.CENTER }
             t.background = Ui.pressable(Ui.round(if (k == which) Ui.SURFACE3 else 0, 14f), 14f)
@@ -119,27 +187,32 @@ class RecipeScreen(a: MainActivity, private val recipe: Recipe, plan: app.toque.
     /** Deux colonnes à cocher, comme sur la maquette. */
     private fun ingredientsTab(): View {
         val col = Ui.vertical(c)
-        for (g in recipe.ingredients) {
+        val canonAll = canonical?.allIngredients ?: emptyList()
+        var idx = 0
+        for (g in shown.ingredients) {
             if (g.title.isNotBlank()) col.addView(Ui.text(c, g.title, 17f, Ui.ACCENT, Ui.MEDIUM), Ui.lp(t = 8, b = 2))
-            for (pair in g.items.chunked(2)) {
+            val rows = g.items.map { it to canonAll.getOrNull(idx++) }
+            for (pair in rows.chunked(2)) {
                 val line = Ui.horizontal(c, Gravity.TOP)
-                for ((k, it) in pair.withIndex()) line.addView(ingredient(it), LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { if (k == 0) rightMargin = Ui.u(14) })
+                for ((k, p) in pair.withIndex()) line.addView(ingredient(p.first, p.second), LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { if (k == 0) rightMargin = Ui.u(14) })
                 if (pair.size == 1) line.addView(View(c), LinearLayout.LayoutParams(0, 1, 1f))
                 col.addView(line)
             }
         }
-        if (recipe.ingredients.isEmpty()) col.addView(Ui.text(c, tr("Pas de liste d'ingrédients."), 17f, Ui.TEXT3), Ui.lp(t = 8))
+        if (shown.ingredients.isEmpty()) col.addView(Ui.text(c, tr("Pas de liste d'ingrédients."), 17f, Ui.TEXT3), Ui.lp(t = 8))
         return Ui.scroll(c, col)
     }
 
     private val owned by lazy { app.toque.web.WebControl.store?.fridge() ?: emptyList() }
 
-    private fun ingredient(ing: app.toque.core.recipes.Ingredient): View {
+    private fun ingredient(ing: app.toque.core.recipes.Ingredient, canonIng: app.toque.core.recipes.Ingredient? = null): View {
         val text = ing.display
         val name = ing.name
+        val matchIng = canonIng ?: ing
         val pots = app.toque.recipes.Pots.get(c)
-        val mine = pots.alternatives(ing, owned).firstOrNull()
-        val alts = pots.alternatives(ing).map { it.text.removePrefix("≈ ") + if (it.pot.tip.isEmpty()) "" else " (" + it.pot.tip + ")" } + Scenes.substitutes(c, name)
+        val mine = pots.alternatives(matchIng, owned).firstOrNull()
+        val alts = pots.alternatives(matchIng).map { it.text.removePrefix("≈ ") + if (it.pot.tip.isEmpty()) "" else " (" + tr(it.pot.tip) + ")" } +
+            Scenes.substitutes(c, matchIng.name).map { tr(it) }
         val row = Ui.horizontal(c, Gravity.CENTER_VERTICAL)
         row.setPadding(0, Ui.u(9), 0, Ui.u(9))
         val box = FrameLayout(c)
@@ -156,7 +229,7 @@ class RecipeScreen(a: MainActivity, private val recipe: Recipe, plan: app.toque.
         val words = Ui.vertical(c)
         words.addView(t)
         // un petit pot qu'on a déjà : la dose est donnée d'office
-        if (mine != null) words.addView(Ui.text(c, "ou " + mine.text, 16f, Ui.ACCENT).apply { setLineSpacing(0f, 1.05f) }, Ui.lp(t = 3))
+        if (mine != null) words.addView(Ui.text(c, tr("ou %s", mine.text), 16f, Ui.ACCENT).apply { setLineSpacing(0f, 1.05f) }, Ui.lp(t = 3))
         row.addView(words, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
         if (alts.isNotEmpty()) {
             // pastille de 40 à l'écran, mais zone d'appui de 56 : sur l'écran du robot, 40 se rate facilement
@@ -167,7 +240,7 @@ class RecipeScreen(a: MainActivity, private val recipe: Recipe, plan: app.toque.
             val swap = FrameLayout(c)
             swap.addView(icon, Ui.flp(Ui.u(40), Ui.u(40), Gravity.CENTER))
             swap.isClickable = true
-            swap.contentDescription = "Remplacer " + name
+            swap.contentDescription = tr("Remplacer %s", name)
             swap.setOnClickListener { RecipeSheets.replace(a, name, alts) }
             row.addView(swap, LinearLayout.LayoutParams(Ui.u(56), Ui.u(56)).apply { leftMargin = Ui.u(4) })
         }
@@ -195,7 +268,9 @@ class RecipeScreen(a: MainActivity, private val recipe: Recipe, plan: app.toque.
             txt.addView(Ui.text(c, sc.verb, 16f, Ui.ACCENT, Ui.MEDIUM))
             txt.addView(Parts.title(c, sc.key, 30f), Ui.lp(t = 2))
             if (sc.note.isNotEmpty()) txt.addView(Ui.text(c, sc.note, 15f, Ui.TEXT2), Ui.lp(t = 2))
-            val need = app.toque.core.cook.StepDoses.of(recipe, i).joinToString("  ·  ") { it.text }
+            val baseDoses = if (canonical != null) app.toque.core.cook.StepDoses.of(canonical, i) else app.toque.core.cook.StepDoses.of(shown, i)
+            val doses = if (canonical != null && !showingOriginal) RecipeTranslator.translateDoses(canonical, shown, baseDoses) else baseDoses
+            val need = doses.joinToString("  ·  ") { it.text }
             if (need.isNotEmpty()) txt.addView(Ui.text(c, need, 18f, Ui.ACCENT, Ui.MEDIUM).apply { setLineSpacing(0f, 1.12f) }, Ui.lp(t = 8))
             if (st.text.isNotBlank()) txt.addView(Ui.text(c, st.text, 18f, Ui.TEXT).apply { setLineSpacing(0f, 1.12f) }, Ui.lp(t = 8))
             card.addView(txt, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
@@ -222,7 +297,7 @@ class RecipeScreen(a: MainActivity, private val recipe: Recipe, plan: app.toque.
             val err = WebControl.cook(recipe.id, ok)
             if (err != null) { a.app.log.write("programme", "refusé : $err"); a.cue(app.toque.ui.Sounds.Cue.REFUSED); a.toast(err, Ui.WARN) } else a.push(RunScreen(a))
         }
-        if (hotBlend) a.confirm("Mixage chaud", "Cette recette mixe un contenu chaud : gobelet en place, bol pas trop rempli, garde tes distances.", "D'accord", icon = Icon.Kind.THERMO) { view.post { checkAndGo { go(true) } } }
+        if (hotBlend) a.confirm(tr("Mixage chaud"), tr("Cette recette mixe un contenu chaud : gobelet en place, bol pas trop rempli, garde tes distances."), tr("D'accord"), icon = Icon.Kind.THERMO) { view.post { checkAndGo { go(true) } } }
         else checkAndGo { go(false) }
     }
 
@@ -232,24 +307,24 @@ class RecipeScreen(a: MainActivity, private val recipe: Recipe, plan: app.toque.
         val needLid = plan.steps.firstOrNull()?.stop == app.toque.core.cook.Stop.AUTO
         val card = Ui.card(c, 26f, Ui.SURFACE2)
         card.setPadding(Ui.u(30), Ui.u(26), Ui.u(30), Ui.u(22))
-        card.addView(Parts.title(c, "Lancer", 30f))
+        card.addView(Parts.title(c, tr("Lancer"), 30f))
         card.addView(Ui.ellipsize(Ui.text(c, recipe.title, 18f, Ui.TEXT2)), Ui.lp(t = 4, b = 14))
         val rows = Ui.vertical(c)
         card.addView(rows)
-        card.addView(Ui.text(c, "Le robot enchaîne tout seul et s'arrête quand il a besoin de toi. Reste dans la cuisine.", 16f, Ui.TEXT2).apply { setLineSpacing(0f, 1.2f) }, Ui.lp(t = 14))
+        card.addView(Ui.text(c, tr("Le robot enchaîne tout seul et s'arrête quand il a besoin de toi. Reste dans la cuisine."), 16f, Ui.TEXT2).apply { setLineSpacing(0f, 1.2f) }, Ui.lp(t = 14))
         val buttons = Ui.horizontal(c)
-        buttons.addView(Ui.button(c, "Annuler", Ui.Style.GHOST, height = 62) { a.closeOverlay() }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = Ui.u(12) })
-        val start = Ui.button(c, "Lancer", Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 62) { a.closeOverlay(); go() }
+        buttons.addView(Ui.button(c, tr("Annuler"), Ui.Style.GHOST, height = 62) { a.closeOverlay() }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = Ui.u(12) })
+        val start = Ui.button(c, tr("Lancer"), Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 62) { a.closeOverlay(); go() }
         buttons.addView(start, LinearLayout.LayoutParams(0, Ui.WRAP, 1.3f))
         card.addView(buttons, Ui.lp(Ui.MATCH, Ui.WRAP, t = 22))
         var shown = ""
         fun draw() {
             val s = a.snapshot
             val list = ArrayList<Pair<String, Boolean>>()
-            list += (if (s.hasFault) s.faultMessage else if (s.ready) "Robot prêt" else "Base moteur non connectée") to (s.ready && !s.hasFault)
-            list += (if (s.hasSample && s.bowlDetected) "Bol en place" else "Pose le bol") to (s.hasSample && s.bowlDetected)
-            if (needLid) list += (if (s.hasSample && !s.lidOpen) "Couvercle fermé" else "Ferme le couvercle") to (s.hasSample && !s.lidOpen)
-            if (s.busy) list += "Un programme tourne déjà" to false
+            list += (if (s.hasFault) s.faultMessage else if (s.ready) tr("Robot prêt") else tr("Base moteur non connectée")) to (s.ready && !s.hasFault)
+            list += (if (s.hasSample && s.bowlDetected) tr("Bol en place") else tr("Pose le bol")) to (s.hasSample && s.bowlDetected)
+            if (needLid) list += (if (s.hasSample && !s.lidOpen) tr("Couvercle fermé") else tr("Ferme le couvercle")) to (s.hasSample && !s.lidOpen)
+            if (s.busy) list += tr("Un programme tourne déjà") to false
             val k = list.toString()
             if (k == shown) return
             shown = k

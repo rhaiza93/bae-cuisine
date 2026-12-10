@@ -1,5 +1,6 @@
 package app.toque
 
+import app.toque.core.i18n.tr
 import app.toque.core.json.Json
 import app.toque.core.json.list
 import app.toque.core.json.obj
@@ -41,7 +42,7 @@ class Sessions(private val prefs: Prefs) {
         /** « il y a 25 min » ; au-delà de 2 h, un rappel d'hygiène. */
         fun since(at: Long): String {
             val m = ((System.currentTimeMillis() - at) / 60_000).coerceAtLeast(0).toInt()
-            return if (m < 1) "à l'instant" else if (m < 60) "il y a $m min" else if (m < 24 * 60) "il y a ${m / 60} h" else "il y a ${m / (24 * 60)} j"
+            return if (m < 1) tr("à l'instant") else if (m < 60) tr("il y a %d min", m) else if (m < 24 * 60) tr("il y a %d h", m / 60) else tr("il y a %d j", m / (24 * 60))
         }
 
         fun tooLong(at: Long) = System.currentTimeMillis() - at > 2 * 3_600_000L

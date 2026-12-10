@@ -1,5 +1,6 @@
 package app.toque.web
 
+import app.toque.core.i18n.tr
 import app.toque.core.json.Json
 import app.toque.core.json.list
 import app.toque.core.json.obj
@@ -134,13 +135,13 @@ class UserStore(private val file: File?, private val asyncWrites: Boolean = fals
         val add = ArrayList<MutableMap<String, Any?>>()
         for (x in list.take(10)) {
             val at = num(x["at"])
-            if (at.isNaN() || at < nowMs + 30_000 || at > nowMs + 24 * 3_600_000L) return@synchronized "Heure de rappel invalide (entre 30 s et 24 h à partir de maintenant)."
+            if (at.isNaN() || at < nowMs + 30_000 || at > nowMs + 24 * 3_600_000L) return@synchronized tr("Heure de rappel invalide (entre 30 s et 24 h à partir de maintenant).")
             val id = ByteArray(6).also { rnd.nextBytes(it) }.joinToString("") { "%02x".format(it) }
             add += linkedMapOf("id" to id, "at" to at.toLong(), "title" to str(x["title"]).take(80).ifEmpty { "Bae Cuisine" },
                 "recipeId" to str(x["recipeId"]).take(200),
                 "text" to str(x["text"]).take(200), "group" to str(x["group"]).take(60), "sent" to false)
         }
-        if (reminders.size + add.size > MAX_REMINDERS) return@synchronized "Trop de rappels programmés (20 au plus)."
+        if (reminders.size + add.size > MAX_REMINDERS) return@synchronized tr("Trop de rappels programmés (20 au plus).")
         reminders += add
         reminders.sortBy { (it["at"] as? Number)?.toLong() ?: 0L }
         rev++; save()

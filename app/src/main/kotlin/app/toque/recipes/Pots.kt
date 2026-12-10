@@ -2,6 +2,8 @@ package app.toque.recipes
 
 import android.content.Context
 import app.toque.core.cook.Norm
+import app.toque.core.i18n.I18n
+import app.toque.core.i18n.tr
 import app.toque.core.json.Json
 import app.toque.core.json.list
 import app.toque.core.json.obj
@@ -47,9 +49,10 @@ class Pots(json: String) {
 
     private fun text(p: Pot, q: Parsed): String {
         val k = p.per[q.unit]
-        val of = (if (p.name[0].lowercaseChar() in "aeiouéèêyh") "d'" else "de ") + p.name.replaceFirstChar { it.lowercaseChar() }
-        if (k == null || q.n <= 0) return of.removePrefix("de ").removePrefix("d'") + ", à ton goût"
-        if (p.countable.isNotEmpty()) return "${maxOf(1, Math.round(q.n * k).toInt())} " + p.countable
+        val lower = tr(p.name).replaceFirstChar { it.lowercase(I18n.locale) }
+        val of = if (I18n.code == "fr") (if (p.name[0].lowercaseChar() in "aeiouéèêyh") "d'" else "de ") + p.name.replaceFirstChar { it.lowercaseChar() } else lower
+        if (k == null || q.n <= 0) return tr("%s, à ton goût", lower)
+        if (p.countable.isNotEmpty()) return "${maxOf(1, Math.round(q.n * k).toInt())} " + tr(p.countable)
         return "≈ " + dose(q.n * k) + " " + of
     }
 
@@ -108,14 +111,14 @@ class Pots(json: String) {
 
         /** Dose lisible à partir de cuillères à café. */
         fun dose(tsp: Double): String {
-            if (tsp < 0.12) return "1 pincée"
+            if (tsp < 0.12) return tr("1 pincée")
             fun frac(v: Double): String {
                 val whole = Math.floor(v).toInt()
                 val f = when (Math.round((v - whole) * 4).toInt()) { 1 -> "¼"; 2 -> "½"; 3 -> "¾"; else -> "" }
                 return if (whole == 0) f else if (f.isEmpty()) "$whole" else "$whole $f"
             }
-            if (tsp < 2.75) return frac(if (tsp <= 1) maxOf(0.25, Math.round(tsp * 4) / 4.0) else Math.round(tsp * 2) / 2.0) + " c. à café"
-            return frac(maxOf(1.0, Math.round(tsp / 3 * 2) / 2.0)) + " c. à soupe"
+            if (tsp < 2.75) return frac(if (tsp <= 1) maxOf(0.25, Math.round(tsp * 4) / 4.0) else Math.round(tsp * 2) / 2.0) + " " + tr("c. à café")
+            return frac(maxOf(1.0, Math.round(tsp / 3 * 2) / 2.0)) + " " + tr("c. à soupe")
         }
 
         @Volatile private var instance: Pots? = null

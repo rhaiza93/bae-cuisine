@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import app.toque.Sessions
 import app.toque.ToqueApp
+import app.toque.core.i18n.tr
 import app.toque.core.json.Json
 import app.toque.core.machine.RootShell
 import java.net.Inet4Address
@@ -49,13 +50,13 @@ object WebControl {
     fun run(): Map<String, Any?>? = cook?.engine?.view()
 
     /** Commande de cuisson (pause, resume, added, wait, timer, stop, clear) ; message de refus ou null. */
-    fun control(action: String, minutes: Double? = null): String? = cook?.engine?.let { it.control(action, minutes) } ?: if (cook == null) "Moteur de recettes arrêté (Réglages › Appli téléphone)." else null
+    fun control(action: String, minutes: Double? = null): String? = cook?.engine?.let { it.control(action, minutes) } ?: if (cook == null) tr("Moteur de recettes arrêté (Réglages › Appli téléphone).") else null
 
     /** Lance une recette sur l'écran du robot ; message de refus ou null. */
     fun cook(id: String, hotBlendOk: Boolean, at: Int = 0, remainingMs: Long = 0, scale: Double = 1.0): String? {
-        val s = cook?.service ?: return "Moteur de recettes arrêté (Réglages › Appli téléphone)."
-        val o = s.command("/api/cook", mapOf("id" to id, "hotBlendOk" to hotBlendOk, "at" to at, "remainingMs" to remainingMs, "scale" to scale, "screen" to true)) ?: return "Commande inconnue"
-        return if (o.status == 200) null else (o.body as? Map<*, *>)?.get("error")?.toString() ?: "Refusé"
+        val s = cook?.service ?: return tr("Moteur de recettes arrêté (Réglages › Appli téléphone).")
+        val o = s.command("/api/cook", mapOf("id" to id, "hotBlendOk" to hotBlendOk, "at" to at, "remainingMs" to remainingMs, "scale" to scale, "screen" to true)) ?: return tr("Commande inconnue")
+        return if (o.status == 200) null else (o.body as? Map<*, *>)?.get("error")?.toString() ?: tr("Refusé")
     }
 
     /** Met la cuisson pilotée de côté (gardée dans Sessions) ; titre de la recette, ou null s'il n'y en a pas. */
@@ -70,10 +71,10 @@ object WebControl {
 
     /** Enregistre une recette créée sur l'écran du robot : (identifiant, null) ou (null, refus). */
     fun saveRecipe(r: Map<String, Any?>): Pair<String?, String?> {
-        val s = cook?.service ?: return null to "Active l'appli téléphone dans les Réglages."
-        val o = s.command("/api/recipes", mapOf("recipe" to r)) ?: return null to "Commande inconnue"
+        val s = cook?.service ?: return null to tr("Active l'appli téléphone dans les Réglages.")
+        val o = s.command("/api/recipes", mapOf("recipe" to r)) ?: return null to tr("Commande inconnue")
         val b = o.body as? Map<*, *>
-        return if (o.status == 200) b?.get("id")?.toString() to null else null to (b?.get("error")?.toString() ?: "Refusé")
+        return if (o.status == 200) b?.get("id")?.toString() to null else null to (b?.get("error")?.toString() ?: tr("Refusé"))
     }
 
     /** Phase de la cuisson pilotée (add, hand, cooking, paused, done…), vide s'il n'y en a pas. */

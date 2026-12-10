@@ -8,37 +8,42 @@
  * Animations : CSS (transform/opacity seulement), en pause hors écran, coupées si « réduire les animations ». */
 (function () {
   "use strict";
+  const T = (k, ...a) => (window.I18n ? window.I18n.t(k, ...a) : k);
+  const TL = (x) => (window.I18n ? window.I18n.tl(x) : x);
   const norm = (s) => (s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/œ/g, "oe").replace(/æ/g, "ae");
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  const dur = (sec) => sec < 60 ? sec + " secondes" : sec % 60 ? Math.floor(sec / 60) + " min " + (sec % 60) + " s" : (sec / 60) + " minute" + (sec >= 120 ? "s" : "");
+  const dur = (sec) => sec < 60 ? T("{0} secondes", sec) : sec % 60 ? T("{0} min {1} s", Math.floor(sec / 60), sec % 60) : T(sec >= 120 ? "{0} minutes" : "{0} minute", sec / 60);
   const clockTxt = (sec) => Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
 
   // ================================================================ réglage → mots simples
   function action(m) {
     if (!m) return null;
-    if (m.program === "turbo") return { kind: "turbo", verb: "donne " + (m.pulses || 1) + " coup" + ((m.pulses || 1) > 1 ? "s" : "") + " de Turbo (lame à fond, très court)" };
-    if (m.program === "petrir") return { kind: "knead", verb: "pétrit la pâte" };
-    if (m.program === "vapeur") return { kind: "steam", verb: "cuit à la vapeur" };
-    if (m.program === "rissoler") return { kind: "saute", verb: "fait dorer" };
-    const s = m.speed || 0, t = m.tempC || 0;
-    if (m.accessory === "whisk") return { kind: "whisk", verb: t ? "fouette en chauffant" : "fouette" };
-    if (t >= 115) return { kind: "saute", verb: m.reverse ? "fait revenir en remuant doucement" : "fait revenir" };
-    if (t > 0) {
-      if (t <= 45) return { kind: "warm", verb: "tiédit" };
-      if (s >= 4) return { kind: "blend", verb: "mixe en chauffant" };
-      return { kind: "simmer", verb: t >= 95 ? (m.reverse ? "fait mijoter en remuant doucement" : "fait cuire en remuant") : "chauffe en remuant" };
+    if (m.program === "turbo") {
+      const n = m.pulses || 1;
+      return { kind: "turbo", verb: n > 1 ? T("donne {0} coups de Turbo (lame à fond, très court)", n) : T("donne 1 coup de Turbo (lame à fond, très court)") };
     }
-    if (m.reverse) return { kind: "stir", verb: "mélange doucement sans couper" };
-    if (s <= 3) return { kind: "stir", verb: "mélange" };
-    if (s <= 6) return { kind: "chop", verb: m.seconds <= 15 ? "hache" : "mixe" };
-    return { kind: "blend", verb: m.seconds <= 15 ? "hache très fin" : "mixe bien lisse" };
+    if (m.program === "petrir") return { kind: "knead", verb: T("pétrit la pâte") };
+    if (m.program === "vapeur") return { kind: "steam", verb: T("cuit à la vapeur") };
+    if (m.program === "rissoler") return { kind: "saute", verb: T("fait dorer") };
+    const s = m.speed || 0, t = m.tempC || 0;
+    if (m.accessory === "whisk") return { kind: "whisk", verb: t ? T("fouette en chauffant") : T("fouette") };
+    if (t >= 115) return { kind: "saute", verb: m.reverse ? T("fait revenir en remuant doucement") : T("fait revenir") };
+    if (t > 0) {
+      if (t <= 45) return { kind: "warm", verb: T("tiédit") };
+      if (s >= 4) return { kind: "blend", verb: T("mixe en chauffant") };
+      return { kind: "simmer", verb: t >= 95 ? (m.reverse ? T("fait mijoter en remuant doucement") : T("fait cuire en remuant")) : T("chauffe en remuant") };
+    }
+    if (m.reverse) return { kind: "stir", verb: T("mélange doucement sans couper") };
+    if (s <= 3) return { kind: "stir", verb: T("mélange") };
+    if (s <= 6) return { kind: "chop", verb: m.seconds <= 15 ? T("hache") : T("mixe") };
+    return { kind: "blend", verb: m.seconds <= 15 ? T("hache très fin") : T("mixe bien lisse") };
   }
   function describe(m) {
     const a = action(m); if (!a) return "";
-    let txt = "Le robot " + a.verb;
-    if (m.program !== "turbo") txt += " pendant " + dur(m.seconds);
-    if (m.tempC && m.program !== "rissoler") txt += " à " + m.tempC + " °C";
-    if (m.program === "manuel") txt += " (vitesse " + m.speed + (m.reverse ? ", lame à l'envers pour ne pas couper" : "") + ")";
+    let txt = T("Le robot {0}", a.verb);
+    if (m.program !== "turbo") txt += T(" pendant {0}", dur(m.seconds));
+    if (m.tempC && m.program !== "rissoler") txt += T(" à {0} °C", m.tempC);
+    if (m.program === "manuel") txt += m.reverse ? T(" (vitesse {0}, lame à l'envers pour ne pas couper)", m.speed) : T(" (vitesse {0})", m.speed);
     return txt + ".";
   }
 
@@ -93,6 +98,7 @@
   ];
   function plain(text) {
     if (!text) return "";
+    if (window.I18n && window.I18n.lang() !== "fr") return text;
     let out = text;
     const done = new Set();
     for (const [re, expl, mode] of JARGON) {
@@ -110,11 +116,11 @@
   const STOP = new Set(["de", "du", "des", "la", "le", "les", "et", "en", "au", "aux", "a", "d", "l", "un", "une", "frais", "fraiche", "fraiches", "cuit", "cuits", "cuites", "moulu", "sec", "seche", "secs", "grosse", "gros", "petit", "petite", "petits", "eau"]);
   const stem = (w) => w.replace(/(aux|eaux|s|x)$/, "").slice(0, 7);
   function stepIngredients(r, step) {
-    const text = " " + norm(step.text).replace(/[^a-z0-9]+/g, " ") + " ";
+    const text = " " + norm(step.orig || step.text).replace(/[^a-z0-9]+/g, " ") + " ";
     const words = new Set(text.split(" ").filter(Boolean).map(stem));
     const out = [];
     for (const g of r.ingredients || []) for (const it of g.items || []) {
-      const keys = norm(it.name).replace(/[^a-z0-9]+/g, " ").split(" ").filter((w) => w.length > 2 && !STOP.has(w));
+      const keys = norm(it.orig || it.name).replace(/[^a-z0-9]+/g, " ").split(" ").filter((w) => w.length > 2 && !STOP.has(w));
       if (!keys.length) continue;
       if (words.has(stem(keys[0])) || (keys[1] && words.has(stem(keys[1])) && keys[0].length < 4)) out.push(it);
     }
@@ -125,13 +131,13 @@
   // ================================================================ schémas animés
   function handKind(text) {
     const t = norm(text);
-    if (/four|enfourn/.test(t)) return "oven";
-    if (/poele|griller|frire|friteuse|plancha|barbecue/.test(t)) return "pan";
-    if (/refriger|frigo|congel|au frais/.test(t)) return "fridge";
-    if (/lever|reposer|attendre|mariner/.test(t)) return "wait";
-    if (/servir|deguster|dresser|parsemer|garnir/.test(t)) return "serve";
-    if (/couper|eplucher|emincer|trancher|laver|peler|tailler/.test(t)) return "knife";
-    if (/former|faconner|etaler|rouler|abaisser|boule/.test(t)) return "shape";
+    if (/four|enfourn|oven|bake|backofen|backen/.test(t)) return "oven";
+    if (/poele|griller|frire|friteuse|plancha|barbecue|skillet|pan-fry|pan fry|pfanne|braten/.test(t)) return "pan";
+    if (/refriger|frigo|congel|au frais|chill|fridge|freeze|kuhl|gefrier/.test(t)) return "fridge";
+    if (/lever|reposer|attendre|mariner|proof|rest|marinate|gehen lassen|ruhen|marinier/.test(t)) return "wait";
+    if (/servir|deguster|dresser|parsemer|garnir|serve|garnish|servieren|anrichten|bestreuen/.test(t)) return "serve";
+    if (/couper|eplucher|emincer|trancher|laver|peler|tailler|chop|peel|slice|dice|wash|schneiden|schalen|waschen/.test(t)) return "knife";
+    if (/former|faconner|etaler|rouler|abaisser|boule|shape|roll out|formen|ausrollen/.test(t)) return "shape";
     return "hand";
   }
   // étape → scène + informations affichées (écran du robot, ingrédients qui tombent, température du four…)
@@ -148,7 +154,7 @@
     if (step.weigh) info.grams = step.weigh.grams;
     const t = norm(step.text);
     const ovenT = /(\d{3}) ?°/.exec(step.text); if (ovenT) info.oven = Number(ovenT[1]);
-    const mins = /(\d+) ?(min|minutes|h|heures?)\b/.exec(t); if (mins) info.wait = mins[1] + (mins[2].startsWith("h") ? " h" : " min");
+    const mins = /(\d+) ?(min|minutes|h|heures?)\b/.exec(t); if (mins) info.wait = mins[2].startsWith("h") ? T("{0} h", mins[1]) : T("{0} min", mins[1]);
     if (step.stop === "add" && !m) return { kind: "add", who: "toi", info };
     if (a) return { kind: step.stop === "add" ? "add" : a.kind, who: "robot", info, then: step.stop === "add" ? a.kind : null };
     return { kind: handKind(step.text), who: "toi", info };
@@ -442,7 +448,7 @@
   ];
   function subsFor(name) {
     const n = norm(name).trim();
-    for (const [re, alts] of SUBS) if (re.test(n)) return alts;
+    for (const [re, alts] of SUBS) if (re.test(n)) return alts.map(TL);
     return null;
   }
 
@@ -507,22 +513,27 @@
   }
   // dose lisible à partir de cuillères à café
   function potDose(tsp) {
-    if (tsp < .12) return "1 pincée";
+    if (tsp < .12) return T("1 pincée");
     const frac = (v) => { const w = Math.floor(v), f = { 1: "¼", 2: "½", 3: "¾" }[Math.round((v - w) * 4)] || ""; return w === 0 ? f : f ? w + " " + f : String(w); };
-    if (tsp < 2.75) return frac(tsp <= 1 ? Math.max(.25, Math.round(tsp * 4) / 4) : Math.round(tsp * 2) / 2) + " c. à café";
-    return frac(Math.max(1, Math.round(tsp / 3 * 2) / 2)) + " c. à soupe";
+    if (tsp < 2.75) return T("{0} c. à café", frac(tsp <= 1 ? Math.max(.25, Math.round(tsp * 4) / 4) : Math.round(tsp * 2) / 2));
+    return T("{0} c. à soupe", frac(Math.max(1, Math.round(tsp / 3 * 2) / 2)));
   }
   // pots qui remplacent cet ingrédient {qty, unit, name} ; owned : ceux qu'on a (tous si absent)
   function potsFor(it, owned, scale) {
-    let name = norm(it.name).replace(/[’ʼ]/g, "'").trim(), unit = potUnit(norm(it.unit).replace(/[’ʼ]/g, "'").trim());
+    let name = norm(it.orig || it.name).replace(/[’ʼ]/g, "'").trim(), unit = potUnit(norm(it.unit).replace(/[’ʼ]/g, "'").trim());
     const p = POT_PREFIX.exec(name);
     if (p) { name = name.slice(p[0].length); if (unit === "piece") unit = potUnit(p[1]); }
     let n = potQty(it.qty) * (scale || 1);
     if (unit === "kg") { n *= 1000; unit = "g"; } else if (unit === "cl") { n *= 10; unit = "ml"; } else if (unit === "l") { n *= 1000; unit = "ml"; }
+    const l = window.I18n ? window.I18n.lang() : "fr";
     return POTS.filter((x) => (!owned || owned.includes(x.pot) || (x.alias || []).some((a) => owned.includes(a))) && x.re.test(name) && !(x.not && new RegExp(x.not).test(name))).map((x) => {
-      const k = x.per[unit], low = x.pot[0].toLowerCase() + x.pot.slice(1), of = (/^[aeiouéèêyh]/.test(low) ? "d'" : "de ") + low;
-      const text = k === undefined || !(n > 0) ? low + ", à ton goût" : x.count ? Math.max(1, Math.round(n * k)) + " " + x.count : "≈ " + potDose(n * k) + " " + of;
-      return { pot: x.pot, text, tip: x.tip || "" };
+      const k = x.per[unit], dispPot = TL(x.pot);
+      const low = l === "de" ? dispPot : dispPot[0].toLowerCase() + dispPot.slice(1);
+      const of = l === "fr" ? ((/^[aeiouéèêyh]/.test(low) ? "d'" : "de ") + low) : low;
+      const text = k === undefined || !(n > 0) ? T("{0}, à ton goût", low)
+        : x.count ? Math.max(1, Math.round(n * k)) + " " + TL(x.count)
+        : (l === "fr" ? "≈ " + potDose(n * k) + " " + of : T("≈ {0} {1}", potDose(n * k), low));
+      return { pot: x.pot, text, tip: x.tip ? TL(x.tip) : "" };
     }).filter((x, i, l) => { const same = l.filter((y) => y.pot === x.pot); return (same.find((y) => /^[≈\d]/.test(y.text)) || same[0]) === x; });
   }
 
@@ -530,51 +541,121 @@
   // ingrédients en plusieurs mots, reconnus d'un bloc
   const MULTI = ["pomme de terre", "pommes de terre", "patate douce", "patates douces", "lait de coco", "creme fraiche", "pois chiches", "fruits rouges", "noix de coco",
     "fruits de mer", "haricots verts", "haricots rouges", "haricots blancs", "petits pois", "chou fleur", "chou-fleur", "beurre de cacahuete", "sauce soja", "boeuf hache", "viande hachee",
-    "lentilles corail", "fromage blanc", "chocolat blanc", "chocolat noir", "pate feuilletee", "pate brisee", "cordon bleu", "steak hache", "blanc de poulet", "noix de cajou", "riz au lait"];
+    "lentilles corail", "fromage blanc", "chocolat blanc", "chocolat noir", "pate feuilletee", "pate brisee", "cordon bleu", "steak hache", "blanc de poulet", "noix de cajou", "riz au lait",
+    "sweet potato", "sweet potatoes", "coconut milk", "peanut butter", "soy sauce", "dark chocolate", "green beans", "red lentils", "ground beef",
+    "susskartoffel", "kokosmilch", "erdnussbutter", "sojasauce", "hackfleisch", "grune bohnen"];
   const SYN = {
-    poulet: ["poulet", "volaille", "dinde"], volaille: ["poulet", "volaille", "dinde", "canard"], viande: ["boeuf", "veau", "porc", "agneau", "poulet", "dinde", "canard", "saucisse", "jambon", "lardon"],
-    poisson: ["saumon", "cabillaud", "colin", "thon", "poisson", "lieu", "truite", "merlu", "dorade", "sardine", "maquereau"], "fruits de mer": ["crevette", "moule", "calamar", "saint-jacques", "fruits de mer"],
-    pates: ["pates", "spaghetti", "tagliatelle", "penne", "macaroni", "lasagne", "nouille", "gnocchi", "fusilli", "linguine"], riz: ["riz", "risotto"],
+    poulet: ["poulet", "volaille", "dinde"], chicken: ["poulet", "volaille", "dinde"], hahnchen: ["poulet", "volaille", "dinde"], huhn: ["poulet", "volaille", "dinde"],
+    volaille: ["poulet", "volaille", "dinde", "canard"], viande: ["boeuf", "veau", "porc", "agneau", "poulet", "dinde", "canard", "saucisse", "jambon", "lardon"],
+    meat: ["boeuf", "veau", "porc", "agneau", "poulet", "dinde", "canard", "saucisse", "jambon", "lardon"], fleisch: ["boeuf", "veau", "porc", "agneau", "poulet", "dinde", "canard", "saucisse", "jambon", "lardon"],
+    poisson: ["saumon", "cabillaud", "colin", "thon", "poisson", "lieu", "truite", "merlu", "dorade", "sardine", "maquereau"],
+    fish: ["saumon", "cabillaud", "colin", "thon", "poisson", "lieu", "truite", "merlu", "dorade", "sardine", "maquereau"],
+    fisch: ["saumon", "cabillaud", "colin", "thon", "poisson", "lieu", "truite", "merlu", "dorade", "sardine", "maquereau"],
+    "fruits de mer": ["crevette", "moule", "calamar", "saint-jacques", "fruits de mer"], seafood: ["crevette", "moule", "calamar", "saint-jacques", "fruits de mer"],
+    pates: ["pates", "spaghetti", "tagliatelle", "penne", "macaroni", "lasagne", "nouille", "gnocchi", "fusilli", "linguine"],
+    pasta: ["pates", "spaghetti", "tagliatelle", "penne", "macaroni", "lasagne", "nouille", "gnocchi", "fusilli", "linguine"],
+    nudel: ["pates", "spaghetti", "tagliatelle", "penne", "macaroni", "lasagne", "nouille", "gnocchi", "fusilli", "linguine"],
+    nudeln: ["pates", "spaghetti", "tagliatelle", "penne", "macaroni", "lasagne", "nouille", "gnocchi", "fusilli", "linguine"],
+    kasenudeln: ["pates", "spaghetti", "tagliatelle", "penne", "macaroni", "lasagne", "fromage", "parmesan", "emmental", "cheddar"],
+    riz: ["riz", "risotto"], rice: ["riz", "risotto"], reis: ["riz", "risotto"],
     legume: ["legume", "courgette", "carotte", "poireau", "brocoli", "chou", "epinard", "poivron", "aubergine", "haricot", "potiron"],
-    chocolat: ["chocolat", "cacao"], fromage: ["fromage", "parmesan", "mozzarella", "emmental", "comte", "chevre", "feta", "gruyere", "raclette", "reblochon", "cheddar", "ricotta"],
+    vegetable: ["legume", "courgette", "carotte", "poireau", "brocoli", "chou", "epinard", "poivron", "aubergine", "haricot", "potiron"],
+    gemuse: ["legume", "courgette", "carotte", "poireau", "brocoli", "chou", "epinard", "poivron", "aubergine", "haricot", "potiron"],
+    chocolat: ["chocolat", "cacao"], chocolate: ["chocolat", "cacao"], schokolade: ["chocolat", "cacao"], schokoladendessert: ["chocolat", "cacao"],
+    fromage: ["fromage", "parmesan", "mozzarella", "emmental", "comte", "chevre", "feta", "gruyere", "raclette", "reblochon", "cheddar", "ricotta"],
+    cheese: ["fromage", "parmesan", "mozzarella", "emmental", "comte", "chevre", "feta", "gruyere", "raclette", "reblochon", "cheddar", "ricotta"],
+    cheesy: ["fromage", "parmesan", "mozzarella", "emmental", "comte", "chevre", "feta", "gruyere", "raclette", "reblochon", "cheddar", "ricotta"],
+    kase: ["fromage", "parmesan", "mozzarella", "emmental", "comte", "chevre", "feta", "gruyere", "raclette", "reblochon", "cheddar", "ricotta"],
     fruit: ["fruit", "pomme", "poire", "fraise", "banane", "framboise", "mangue", "abricot", "peche", "cerise", "ananas", "citron", "orange"],
-    "pomme de terre": ["pomme de terre", "pommes de terre", "patate"], patate: ["pomme de terre", "pommes de terre", "patate"], "patate douce": ["patate douce", "patates douces"],
-    oeuf: ["oeuf"], tomate: ["tomate"], champignon: ["champignon"], boeuf: ["boeuf"], porc: ["porc", "lardon", "jambon", "echine"], agneau: ["agneau"],
+    obst: ["fruit", "pomme", "poire", "fraise", "banane", "framboise", "mangue", "abricot", "peche", "cerise", "ananas", "citron", "orange"],
+    "pomme de terre": ["pomme de terre", "pommes de terre", "patate"], patate: ["pomme de terre", "pommes de terre", "patate"],
+    potato: ["pomme de terre", "pommes de terre", "patate"], kartoffel: ["pomme de terre", "pommes de terre", "patate"],
+    "patate douce": ["patate douce", "patates douces"], "sweet potato": ["patate douce", "patates douces"], susskartoffel: ["patate douce", "patates douces"],
+    oeuf: ["oeuf"], egg: ["oeuf"], ei: ["oeuf"], eier: ["oeuf"],
+    tomate: ["tomate"], tomato: ["tomate"],
+    champignon: ["champignon"], mushroom: ["champignon"], pilz: ["champignon"], pilze: ["champignon"],
+    boeuf: ["boeuf"], beef: ["boeuf"], rind: ["boeuf"], rindfleisch: ["boeuf"],
+    porc: ["porc", "lardon", "jambon", "echine"], pork: ["porc", "lardon", "jambon", "echine"], schwein: ["porc", "lardon", "jambon", "echine"],
+    agneau: ["agneau"], lamb: ["agneau"], lamm: ["agneau"],
+    saumon: ["saumon"], salmon: ["saumon"], lachs: ["saumon"],
+    crevette: ["crevette"], shrimp: ["crevette"], garnele: ["crevette"], garnelen: ["crevette"],
+    carotte: ["carotte"], carrot: ["carotte"], karotte: ["carotte"], mohre: ["carotte"],
+    oignon: ["oignon"], onion: ["oignon"], zwiebel: ["oignon"],
+    ail: ["ail"], garlic: ["ail"], knoblauch: ["ail"],
+    creme: ["creme"], cream: ["creme"], sahne: ["creme"],
+    lentille: ["lentille"], lentil: ["lentille"], linse: ["lentille"], linsen: ["lentille"],
   };
   const CUISINES = {
-    indien: ["Indien"], inde: ["Indien"], italien: ["Italien"], italie: ["Italien"], chinois: ["Chinois"], chine: ["Chinois"], japonais: ["Japonais"], japon: ["Japonais"],
-    thai: ["Thaï"], thailandais: ["Thaï"], vietnamien: ["Vietnamien"], coreen: ["Coréen"], mexicain: ["Mexicain"], espagnol: ["Espagnol"], grec: ["Grec"], turc: ["Turc"], libanais: ["Libanais"],
-    arabe: ["Arabe", "Oriental", "Libanais"], oriental: ["Arabe", "Oriental", "Libanais", "Turc"], maghreb: ["Arabe", "Oriental"], marocain: ["Arabe", "Oriental"], algerien: ["Arabe", "Oriental"], tunisien: ["Arabe", "Oriental"],
-    asiatique: ["Chinois", "Thaï", "Japonais", "Vietnamien", "Coréen", "Asiatique"], asie: ["Chinois", "Thaï", "Japonais", "Vietnamien", "Coréen", "Asiatique"], africain: ["Africain"], americain: ["Américain"],
-    francais: ["Français"], allemand: ["Allemand"],
+    indien: ["Indien"], inde: ["Indien"], indian: ["Indien"], indisch: ["Indien"],
+    italien: ["Italien"], italie: ["Italien"], italian: ["Italien"], italienisch: ["Italien"],
+    chinois: ["Chinois"], chine: ["Chinois"], chinese: ["Chinois"], chinesisch: ["Chinois"],
+    japonais: ["Japonais"], japon: ["Japonais"], japanese: ["Japonais"], japanisch: ["Japonais"],
+    thai: ["Thaï"], thailandais: ["Thaï"], thailandisch: ["Thaï"], vietnamien: ["Vietnamien"], vietnamese: ["Vietnamien"],
+    coreen: ["Coréen"], korean: ["Coréen"], koreanisch: ["Coréen"],
+    mexicain: ["Mexicain"], mexican: ["Mexicain"], mexikanisch: ["Mexicain"],
+    espagnol: ["Espagnol"], spanish: ["Espagnol"], spanisch: ["Espagnol"],
+    grec: ["Grec"], greek: ["Grec"], griechisch: ["Grec"],
+    turc: ["Turc"], turkish: ["Turc"], turkisch: ["Turc"],
+    libanais: ["Libanais"], lebanese: ["Libanais"], libanesisch: ["Libanais"],
+    arabe: ["Arabe", "Oriental", "Libanais"], oriental: ["Arabe", "Oriental", "Libanais", "Turc"],
+    maghreb: ["Arabe", "Oriental"], marocain: ["Arabe", "Oriental"], moroccan: ["Arabe", "Oriental"],
+    algerien: ["Arabe", "Oriental"], tunisien: ["Arabe", "Oriental"],
+    asiatique: ["Chinois", "Thaï", "Japonais", "Vietnamien", "Coréen", "Asiatique"], asie: ["Chinois", "Thaï", "Japonais", "Vietnamien", "Coréen", "Asiatique"],
+    asian: ["Chinois", "Thaï", "Japonais", "Vietnamien", "Coréen", "Asiatique"], asiatisch: ["Chinois", "Thaï", "Japonais", "Vietnamien", "Coréen", "Asiatique"],
+    africain: ["Africain"], african: ["Africain"], afrikanisch: ["Africain"],
+    americain: ["Américain"], american: ["Américain"], amerikanisch: ["Américain"],
+    francais: ["Français"], french: ["Français"], franzosisch: ["Français"],
+    allemand: ["Allemand"], german: ["Allemand"], deutsch: ["Allemand"],
   };
   const PLATS = {
-    soupe: ["Soupes"], veloute: ["Soupes"], potage: ["Soupes"], dessert: ["Desserts", "Gâteaux", "Biscuits"], gateau: ["Gâteaux"], entree: ["Entrées"], apero: ["Apéritif", "Entrées"], aperitif: ["Apéritif", "Entrées"],
-    accompagnement: ["Accompagnements"], pain: ["Pains"], brunch: ["Petit-déjeuner"], boisson: ["Boissons"], smoothie: ["Boissons"], cocktail: ["Boissons"], sauce: ["Sauces et bases"], biscuit: ["Biscuits", "Gâteaux"],
-    cookie: ["Biscuits", "Gâteaux"], quiche: ["Tartes et cakes salés"], bebe: ["Bébé"], confiserie: ["Confiseries"], bonbon: ["Confiseries"], plat: ["Plats"],
+    soupe: ["Soupes"], soup: ["Soupes"], suppe: ["Soupes"], veloute: ["Soupes"], potage: ["Soupes"],
+    dessert: ["Desserts", "Gâteaux", "Biscuits"], schokoladendessert: ["Desserts", "Gâteaux"],
+    gateau: ["Gâteaux"], cake: ["Gâteaux"], kuchen: ["Gâteaux"],
+    entree: ["Entrées"], starter: ["Entrées"], vorspeise: ["Entrées"],
+    apero: ["Apéritif", "Entrées"], aperitif: ["Apéritif", "Entrées"],
+    accompagnement: ["Accompagnements"], side: ["Accompagnements"], beilage: ["Accompagnements"],
+    pain: ["Pains"], bread: ["Pains"], brot: ["Pains"],
+    brunch: ["Petit-déjeuner"], breakfast: ["Petit-déjeuner"], fruhstuck: ["Petit-déjeuner"],
+    boisson: ["Boissons"], drink: ["Boissons"], getrank: ["Boissons"], smoothie: ["Boissons"], cocktail: ["Boissons"],
+    sauce: ["Sauces et bases"], sose: ["Sauces et bases"],
+    biscuit: ["Biscuits", "Gâteaux"], cookie: ["Biscuits", "Gâteaux"], keks: ["Biscuits", "Gâteaux"],
+    quiche: ["Tartes et cakes salés"], bebe: ["Bébé"], baby: ["Bébé"], confiserie: ["Confiseries"], bonbon: ["Confiseries"],
+    plat: ["Plats"], main: ["Plats"], hauptgericht: ["Plats"],
   };
   const MOODS = [
-    [/\b(leger|legere|light|healthy|sain|saine|minceur|equilibre|equilibree)\b/, "léger", (r) => r.kcal ? r.kcal <= 550 : !/creme|fromage|lardon|chocolat|beurre|frit/.test(r.kw) && r.plat !== "Gâteaux"],
-    [/\b(tres rapide|express)\b/, "très rapide (≤ 15 min)", (r) => r.minutes > 0 && r.minutes <= 15],
-    [/\b(rapide|vite|presse)\b/, "rapide (≤ 30 min)", (r) => r.minutes > 0 && r.minutes <= 30],
-    [/\b(epice\w*|piquant\w*|releve\w*)\b/, "épicé", (r) => /piment|curry|harissa|chili|gochujang|chipotle|epice|tandoori|masala|cayenne|jalapeno|sriracha/.test(r.kw)],
-    [/\b(vege|veggie|vegetarien\w*|sans viande)\b/, "végétarien", (r) => r.tagsN.includes("vegetarien") || r.tagsN.includes("vegan") || !/poulet|boeuf|porc|agneau|veau|dinde|jambon|lardon|saumon|thon|poisson|crevette|chorizo|saucisse|canard/.test(r.kw)],
+    [/\b(leger|legere|light|healthy|sain|saine|minceur|equilibre|equilibree|leicht|gesund|kalorienarm)\b/, "léger", (r) => r.kcal ? r.kcal <= 550 : !/creme|fromage|lardon|chocolat|beurre|frit/.test(r.kw) && r.plat !== "Gâteaux"],
+    [/\b(tres rapide|express|super quick|sehr schnell)\b/, "très rapide (≤ 15 min)", (r) => r.minutes > 0 && r.minutes <= 15],
+    [/\b(rapide|vite|presse|quick|fast|schnell)\b/, "rapide (≤ 30 min)", (r) => r.minutes > 0 && r.minutes <= 30],
+    [/\b(epice\w*|piquant\w*|releve\w*|spicy|hot|scharf|wurzig)\b/, "épicé", (r) => /piment|curry|harissa|chili|gochujang|chipotle|epice|tandoori|masala|cayenne|jalapeno|sriracha/.test(r.kw)],
+    [/\b(vege|veggie|vegetarien\w*|vegetarian|vegetarisch|sans viande)\b/, "végétarien", (r) => r.tagsN.includes("vegetarien") || r.tagsN.includes("vegan") || !/poulet|boeuf|porc|agneau|veau|dinde|jambon|lardon|saumon|thon|poisson|crevette|chorizo|saucisse|canard/.test(r.kw)],
     [/\b(vegan|vegetalien)\b/, "vegan", (r) => r.tagsN.includes("vegan")],
-    [/\b(reconfort\w*|cocooning|hiver|chaud\w*|mijote\w*)\b/, "réconfortant", (r) => !/gaspacho|gazpacho|salmorejo|froid|glace|sorbet|smoothie|salade/.test(r.kw) && /gratin|soupe|veloute|ragout|mijote|puree|tajine|curry|risotto|chili|potee|blanquette|bourguignon|lasagne|hachis/.test(r.kw + " " + norm(r.plat))],
-    [/\b(froid|frais|ete|fraicheur)\b/, "frais", (r) => /salade|gaspacho|gazpacho|sorbet|glace|smoothie|tartare|carpaccio|taboule|salmorejo|tzatziki/.test(r.kw)],
-    [/\b(enfant|enfants|gamin|petits?)\b/, "pour les enfants", (r) => r.difficulty <= 2 && !/piment|harissa|alcool|vin|rhum/.test(r.kw)],
-    [/\b(facile|simple|debutant)\b/, "facile", (r) => r.difficulty <= 1],
-    [/\b(autonome|tout seul|sans effort|flemme|fait tout|fasse tout|robot fait|presque tout)\b/, "le robot fait presque tout", (r) => r.stops <= 2],
-    [/\b(sucre|gourmand|gourmande)\b/, "sucré", (r) => r.theme === "Sucré"],
-    [/\b(sale|salee)\b/, "salé", (r) => r.theme === "Salé"],
-    [/\b(sans gluten)\b/, "sans gluten", (r) => r.tagsN.includes("sans gluten") || !/farine|pates|pain|semoule|boulgour|chapelure|biscuit|ble|orge|seigle/.test(r.kw)],
+    [/\b(reconfort\w*|cocooning|hiver|chaud\w*|mijote\w*|comfort\w*|warm\w*|hearty|warmend\w*|deftig)\b/, "réconfortant", (r) => !/gaspacho|gazpacho|salmorejo|froid|glace|sorbet|smoothie|salade/.test(r.kw) && /gratin|soupe|veloute|ragout|mijote|puree|tajine|curry|risotto|chili|potee|blanquette|bourguignon|lasagne|hachis/.test(r.kw + " " + norm(r.plat))],
+    [/\b(froid|frais|ete|fraicheur|fresh|cold|kalt|frisch)\b/, "frais", (r) => /salade|gaspacho|gazpacho|sorbet|glace|smoothie|tartare|carpaccio|taboule|salmorejo|tzatziki/.test(r.kw)],
+    [/\b(enfant|enfants|gamin|petits?|kids?|children|kinder)\b/, "pour les enfants", (r) => r.difficulty <= 2 && !/piment|harissa|alcool|vin|rhum/.test(r.kw)],
+    [/\b(facile|simple|debutant|easy|einfach)\b/, "facile", (r) => r.difficulty <= 1],
+    [/\b(autonome|tout seul|sans effort|flemme|fait tout|fasse tout|robot fait|presque tout|hands[- ]?off|robot does all|vollautomatisch|mixtopf macht alles)\b/, "le robot fait presque tout", (r) => r.stops <= 2],
+    [/\b(sucre|gourmand|gourmande|sweet|suss)\b/, "sucré", (r) => r.theme === "Sucré"],
+    [/\b(sale|salee|savory|savoury|herzhaft)\b/, "salé", (r) => r.theme === "Salé"],
+    [/\b(sans gluten|gluten[- ]?free|glutenfrei\w*)\b/, "sans gluten", (r) => r.tagsN.includes("sans gluten") || !/farine|pates|pain|semoule|boulgour|chapelure|biscuit|ble|orge|seigle/.test(r.kw)],
   ];
   const EXCL = {
-    porc: ["porc", "lardon", "jambon", "chorizo", "bacon", "saucisse", "echine", "pancetta", "guanciale", "lard"], viande: ["poulet", "boeuf", "porc", "agneau", "veau", "dinde", "jambon", "lardon", "chorizo", "saucisse", "canard"],
-    lactose: ["lait", "creme", "beurre", "fromage", "yaourt", "mascarpone", "parmesan", "mozzarella"], lait: ["lait", "creme", "beurre", "fromage", "yaourt"], alcool: ["vin", "biere", "rhum", "cognac", "whisky", "liqueur", "porto", "calvados"],
-    oeuf: ["oeuf", "jaune", "blanc d'oeuf"], oeufs: ["oeuf", "jaune"], poisson: ["saumon", "thon", "cabillaud", "poisson", "colin", "crevette"], arachide: ["arachide", "cacahuete"], cacahuete: ["arachide", "cacahuete"], fromage: ["fromage", "parmesan", "mozzarella", "emmental", "comte", "feta", "chevre"],
+    porc: ["porc", "lardon", "jambon", "chorizo", "bacon", "saucisse", "echine", "pancetta", "guanciale", "lard"],
+    pork: ["porc", "lardon", "jambon", "chorizo", "bacon", "saucisse", "echine", "pancetta", "guanciale", "lard"],
+    schwein: ["porc", "lardon", "jambon", "chorizo", "bacon", "saucisse", "echine", "pancetta", "guanciale", "lard"],
+    viande: ["poulet", "boeuf", "porc", "agneau", "veau", "dinde", "jambon", "lardon", "chorizo", "saucisse", "canard"],
+    meat: ["poulet", "boeuf", "porc", "agneau", "veau", "dinde", "jambon", "lardon", "chorizo", "saucisse", "canard"],
+    fleisch: ["poulet", "boeuf", "porc", "agneau", "veau", "dinde", "jambon", "lardon", "chorizo", "saucisse", "canard"],
+    lactose: ["lait", "creme", "beurre", "fromage", "yaourt", "mascarpone", "parmesan", "mozzarella"],
+    dairy: ["lait", "creme", "beurre", "fromage", "yaourt", "mascarpone", "parmesan", "mozzarella"],
+    laktose: ["lait", "creme", "beurre", "fromage", "yaourt", "mascarpone", "parmesan", "mozzarella"],
+    lait: ["lait", "creme", "beurre", "fromage", "yaourt"], milk: ["lait", "creme", "beurre", "fromage", "yaourt"], milch: ["lait", "creme", "beurre", "fromage", "yaourt"],
+    alcool: ["vin", "biere", "rhum", "cognac", "whisky", "liqueur", "porto", "calvados"], alcohol: ["vin", "biere", "rhum", "cognac", "whisky", "liqueur", "porto", "calvados"], alkohol: ["vin", "biere", "rhum", "cognac", "whisky", "liqueur", "porto", "calvados"],
+    oeuf: ["oeuf", "jaune", "blanc d'oeuf"], oeufs: ["oeuf", "jaune"], egg: ["oeuf", "jaune"], eggs: ["oeuf", "jaune"], ei: ["oeuf", "jaune"], eier: ["oeuf", "jaune"],
+    poisson: ["saumon", "thon", "cabillaud", "poisson", "colin", "crevette"], fish: ["saumon", "thon", "cabillaud", "poisson", "colin", "crevette"], fisch: ["saumon", "thon", "cabillaud", "poisson", "colin", "crevette"],
+    arachide: ["arachide", "cacahuete"], cacahuete: ["arachide", "cacahuete"], peanut: ["arachide", "cacahuete"], peanuts: ["arachide", "cacahuete"], erdnuss: ["arachide", "cacahuete"],
+    fromage: ["fromage", "parmesan", "mozzarella", "emmental", "comte", "feta", "chevre"], cheese: ["fromage", "parmesan", "mozzarella", "emmental", "comte", "feta", "chevre"], kase: ["fromage", "parmesan", "mozzarella", "emmental", "comte", "feta", "chevre"],
   };
-  const WSTOP = new Set("je j veux voudrais voudrai aimerais aimerai envie de du des d la le les l et ou avec un une quelque chose truc trucs plat plats ce cet cette soir midi ce matin manger mange a au aux ai en pour me moi bien un peu tres faire fais cuisiner recette recettes idee idees qui quoi propose proposes stp please moins plus max maximum minutes minute min mn heure heures h personne personnes gens on nous il y que qu dans mon ma mes frigo reste restes j'ai jai robot fait tout toute faut svp genre style type".split(" "));
+  const WSTOP = new Set("je j veux voudrais voudrai aimerais aimerai envie de du des d la le les l et ou avec un une quelque chose truc trucs plat plats ce cet cette soir midi ce matin manger mange a au aux ai en pour me moi bien un peu tres faire fais cuisiner recette recettes idee idees qui quoi propose proposes stp please moins plus max maximum minutes minute min mn heure heures h personne personnes gens on nous il y que qu dans mon ma mes frigo reste restes j'ai jai robot fait tout toute faut svp genre style type i have want like would with and or for the a an something dish tonight today eat cook recipe recipes idea ideas less more under hour hours people person we you it in my fridge leftovers machine does all please kind und mit oder fur ein eine einen einem einer ich habe will mochte lust auf etwas gericht heute abend essen kochen rezept rezepte idee ideen unter weniger maximal stunde stunden minuten minute min fur leute person personen wir du es im kuhlschrank reste gerat macht alles bitte".split(" "));
   let vocab = null;
   function buildVocab(recipes) {
     const m = new Map();
@@ -610,18 +691,18 @@
     const understood = [], moods = [], excl = [], cuisines = [], plats = [];
     let maxMin = 0, people = 0;
     // durée
-    t = t.replace(/ (?:en |moins de |max(?:imum)? |pas plus de )?(\d+) ?(min|minutes|mn|h|heures?) /g, (_, n, u) => { maxMin = Number(n) * (u.startsWith("h") ? 60 : 1); return " "; });
+    t = t.replace(/ (?:en |in |moins de |under |less than |unter |max(?:imum)? |pas plus de )?(\d+) ?(min|minutes|mn|h|heures?|hours?|std)\b /g, (_, n, u) => { maxMin = Number(n) * (/^(h|st)/.test(u) ? 60 : 1); return " "; });
     // pour N personnes
-    t = t.replace(/ pour (\d+)(?: personnes?| gens)? /g, (_, n) => { people = Number(n); return " "; });
+    t = t.replace(/ (?:pour|for|fur) (\d+)(?: personnes?| gens| people| serv\w*| personen| pers)? /g, (_, n) => { people = Number(n); return " "; });
     // exclusions « sans … »
-    t = t.replace(/ sans ([a-z\- ]+?)(?= et | ni | avec | mais |$)/g, (all, what) => {
+    t = t.replace(/ (?:sans|without|no|ohne) ([a-z\- ]+?)(?= et | and | und | ni | nor | avec | with | mit | mais |$)/g, (all, what) => {
       what = what.trim();
       if (/^gluten/.test(what)) return all;   // géré par les envies
-      if (/^viande/.test(what)) return " vege ";
-      for (const w of what.split(/ (?:ni|ou) | /)) if (w && !WSTOP.has(w)) excl.push(w);
+      if (/^(viande|meat|fleisch)/.test(what)) return " vege ";
+      for (const w of what.split(/ (?:ni|ou|and|or|und|oder) | /)) if (w && !WSTOP.has(w)) excl.push(w);
       return " ";
     });
-    for (const [re, labelTxt, f] of MOODS) if (re.test(t)) { moods.push(f); understood.push(labelTxt); t = t.replace(re, " "); if (labelTxt.startsWith("très rapide")) t = t.replace(/\b(rapide)\b/, " "); }
+    for (const [re, labelTxt, f] of MOODS) if (re.test(t)) { moods.push(f); understood.push(TL(labelTxt)); t = t.replace(re, " "); if (labelTxt.startsWith("très rapide")) t = t.replace(/\b(rapide|quick|schnell)\b/, " "); }
     // ingrédients en plusieurs mots
     const multi = [];
     for (const mw of MULTI) { const k = " " + mw + " "; if (t.includes(k)) { multi.push(mw.replace(/s\b/g, "")); t = t.split(k).join(" "); } }
@@ -630,15 +711,15 @@
     for (let w of words) {
       if (/^\d+$/.test(w)) continue;
       const s = sing(w);
-      if (CUISINES[w] || CUISINES[s]) { cuisines.push(...(CUISINES[w] || CUISINES[s])); understood.push("cuisine " + w); continue; }
-      if (PLATS[w] || PLATS[s]) { plats.push(...(PLATS[w] || PLATS[s])); understood.push(w); continue; }
+      if (CUISINES[w] || CUISINES[s]) { const cs = CUISINES[w] || CUISINES[s]; cuisines.push(...cs); understood.push(T("cuisine {0}", TL(cs[0]))); continue; }
+      if (PLATS[w] || PLATS[s]) { const ps = PLATS[w] || PLATS[s]; plats.push(...ps); understood.push(TL(ps[0])); continue; }
       if (SYN[w]) { ings.push({ word: w, alts: SYN[w] }); continue; }   // « pâtes » ≠ « pâte filo »
       const f = fix(s);
       ings.push({ word: f, alts: SYN[f] || SYN[s] || [f], typo: f !== s ? w : null });
     }
-    if (maxMin) understood.push("≤ " + (maxMin >= 60 && maxMin % 60 === 0 ? maxMin / 60 + " h" : maxMin + " min"));
-    if (people) understood.push("pour " + people);
-    for (const e of excl) understood.push("sans " + e);
+    if (maxMin) understood.push(maxMin >= 60 && maxMin % 60 === 0 ? T("≤ {0} h", maxMin / 60) : T("≤ {0} min", maxMin));
+    if (people) understood.push(T("pour {0}", people));
+    for (const e of excl) understood.push(T("sans {0}", e));
     return { ings, excl, moods, cuisines, plats, maxMin, people, understood };
   }
 

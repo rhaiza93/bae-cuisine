@@ -2,6 +2,9 @@ package app.toque.web
 
 import app.toque.Logbook
 import app.toque.ToqueApp
+import app.toque.core.i18n.I18n
+import app.toque.core.i18n.tr
+import app.toque.recipes.OnlineTranslator
 import app.toque.recipes.RecipeRepo
 import app.toque.core.machine.Snapshot
 import app.toque.core.json.Json
@@ -20,6 +23,7 @@ class RobotBackend(private val app: ToqueApp, private val cook: WebCook) : WebBa
 
     override fun info(): Map<String, Any?> = linkedMapOf(
         "name" to "Toque", "robot" to "Monsieur Cuisine Connect", "version" to version, "recipes" to app.recipes.count,
+        "lang" to I18n.code, "translateRecipes" to app.prefs.translateRecipes,
     )
 
     /** ~2000 résumés sérialisés et compressés une fois ; refaits quand le catalogue ou un favori change (nouvel index). */
@@ -39,8 +43,9 @@ class RobotBackend(private val app: ToqueApp, private val cook: WebCook) : WebBa
 
     override fun recipeDetail(id: String): Map<String, Any?>? {
         if (id.isEmpty() || id.length > 200) return null
-        val r = app.recipes.get(id) ?: return null
-        return RecipeJson.detail(r, r.favorite).let { d ->
+        val canon = app.recipes.getCanonical(id) ?: return null
+        val r = app.recipes.get(id) ?: canon
+        return RecipeJson.detail(r, r.favorite, canon).let { d ->
             val n = app.recipes.nutrition(id)
             if (n == null || n.size < 4) d else LinkedHashMap(d).apply { put("nutrition", linkedMapOf("kcal" to n[0], "glucides" to n[1], "lipides" to n[2], "proteines" to n[3])) }
         }
@@ -76,8 +81,28 @@ class RobotBackend(private val app: ToqueApp, private val cook: WebCook) : WebBa
     override fun state(): Map<String, Any?> = StateJson.state(snapshot, cook.engine.view(), cook.service.store.rev)
 
     override fun command(path: String, body: Map<String, Any?>): WebBackend.Outcome? {
+        if (path == "/api/translate") return translateCommand(body)
         if (path in FROM_PHONE) app.led.phone()
         return cook.service.command(path, body)
+    }
+
+    private fun translateCommand(body: Map<String, Any?>): WebBackend.Outcome {
+        if (body.containsKey("enabled")) {
+            app.prefs.translateRecipes = body["enabled"] == true
+            app.recipes.reloadDisplay()
+            synchronized(listLock) { listKey = null; list = null }
+            cook.service.store.bump()
+            return WebBackend.Outcome(200, linkedMapOf("ok" to true, "translateRecipes" to app.prefs.translateRecipes))
+        }
+        val id = body["id"] as? String ?: return WebBackend.Outcome(400, mapOf("error" to tr("Recette introuvable")))
+        val lang = (body["lang"] as? String)?.take(10)?.ifBlank { I18n.code } ?: I18n.code
+        val ok = OnlineTranslator.translateNow(app.recipes, app.log, id, lang, force = body["force"] == true)
+        if (ok) {
+            synchronized(listLock) { listKey = null; list = null }
+            cook.service.store.bump()
+        }
+        val d = recipeDetail(id) ?: return WebBackend.Outcome(404, mapOf("error" to tr("Recette introuvable")))
+        return WebBackend.Outcome(200, linkedMapOf("ok" to true, "upgraded" to ok, "recipe" to d))
     }
 
     /** Commandes qui se voient sur l'anneau lumineux : on sait qu'un téléphone agit. */

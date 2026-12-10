@@ -4,6 +4,8 @@ import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import app.toque.core.i18n.tr
+import app.toque.core.i18n.trKey
 import app.toque.core.machine.Accessory
 import app.toque.core.machine.JobSpec
 import app.toque.core.machine.Programs
@@ -24,7 +26,7 @@ import app.toque.ui.Ui
 
 /** Onglet Robot : la balance, les fonctions, les raccourcis par geste et le minuteur, comme sur le téléphone. */
 class RobotScreen(a: MainActivity) : Screen(a) {
-    override val title = "Le robot"
+    override val title get() = tr("Le robot")
     override val tab = "robot"
 
     private lateinit var problem: TextView
@@ -39,41 +41,41 @@ class RobotScreen(a: MainActivity) : Screen(a) {
 
         // ---- trois mesures, une ligne
         val top = Ui.horizontal(c)
-        val w = measure("Balance")
+        val w = measure(tr("Balance"))
         weight = w.getChildAt(1) as TextView
         w.addView(Ui.spacer(c, weight = 1f), LinearLayout.LayoutParams(0, 1, 1f))
         problem = Ui.ellipsize(Ui.text(c, "", 17f, Ui.WARN, Ui.MEDIUM))
         w.addView(problem, Ui.lp(Ui.WRAP, Ui.WRAP, r = 14))
-        val zero = Ui.text(c, "Zéro", 18f, Ui.TEXT, Ui.MEDIUM).apply { gravity = Gravity.CENTER }
+        val zero = Ui.text(c, tr("Zéro"), 18f, Ui.TEXT, Ui.MEDIUM).apply { gravity = Gravity.CENTER }
         zero.background = Ui.pressable(Ui.round(Ui.SURFACE3, 16f), 16f)
         zero.isClickable = true
-        zero.contentDescription = "Remettre la balance à zéro"
+        zero.contentDescription = tr("Remettre la balance à zéro")
         zero.setOnClickListener {
             a.machine.tare()
-            a.toast("Retire ta main : remise à zéro dans 1 seconde")
+            a.toast(tr("Retire ta main : remise à zéro dans 1 seconde"))
         }
         w.addView(zero, LinearLayout.LayoutParams(Ui.u(80), Ui.u(52)))
         top.addView(w, LinearLayout.LayoutParams(0, Ui.u(72), 1.6f).apply { rightMargin = Ui.u(14) })
-        val m = measure("Minuteur")
+        val m = measure(tr("Minuteur"))
         timerText = m.getChildAt(1) as TextView
         m.addView(Ui.spacer(c, weight = 1f), LinearLayout.LayoutParams(0, 1, 1f))
         timerIcon = Icon(c, Icon.Kind.TIMER, Ui.ACCENT)
         m.addView(timerIcon, LinearLayout.LayoutParams(Ui.u(28), Ui.u(28)))
         m.background = Ui.pressable(Ui.round(Ui.SURFACE, 20f), 20f)
         m.isClickable = true
-        m.contentDescription = "Minuteur"
+        m.contentDescription = tr("Minuteur")
         m.setOnClickListener { timerSheet() }
         top.addView(m, LinearLayout.LayoutParams(0, Ui.u(72), 1f))
         root.addView(top, Ui.lp(Ui.MATCH, Ui.WRAP))
 
         // ---- fonctions
         val fns = listOf<Pair<Triple<String, String, String>, () -> Unit>>(
-            Triple("chop", "Manuel", "Tu règles tout") to { a.push(ManualScreen(a)) },
-            Triple("turbo", "Turbo", "Par à-coups") to { turbo() },
-            Triple("knead", "Pétrir", "Pâtes et pains") to { program(KNEAD) },
-            Triple("saute", "Rissoler", "Dorer à 130 °C") to { program(TOAST) },
-            Triple("steam", "Vapeur", "Cuve vapeur") to { program(STEAM) },
-            Triple("wash", "Nettoyer", "Pas à pas") to { clean() },
+            Triple("chop", tr("Manuel"), tr("Tu règles tout")) to { a.push(ManualScreen(a)) },
+            Triple("turbo", tr("Turbo"), tr("Par à-coups")) to { turbo() },
+            Triple("knead", tr("Pétrir"), tr("Pâtes et pains")) to { program(KNEAD) },
+            Triple("saute", tr("Rissoler"), tr("Dorer à 130 °C")) to { program(TOAST) },
+            Triple("steam", tr("Vapeur"), tr("Cuve vapeur")) to { program(STEAM) },
+            Triple("wash", tr("Nettoyer"), tr("Pas à pas")) to { clean() },
         )
         for (r in 0..1) {
             val line = Ui.horizontal(c, Gravity.TOP)
@@ -88,11 +90,12 @@ class RobotScreen(a: MainActivity) : Screen(a) {
         val gest = Ui.horizontal(c)
         for (g in GESTURES) {
             val b = Ui.vertical(c, Gravity.CENTER)
+            val label = tr(g.name)
             b.addView(Icon(c, g.icon, Ui.TEXT2), LinearLayout.LayoutParams(Ui.u(28), Ui.u(28)))
-            b.addView(Ui.text(c, g.name, 17f, Ui.TEXT, Ui.MEDIUM), Ui.lp(Ui.WRAP, Ui.WRAP, t = 8))
+            b.addView(Ui.text(c, label, 17f, Ui.TEXT, Ui.MEDIUM), Ui.lp(Ui.WRAP, Ui.WRAP, t = 8))
             b.background = Ui.pressable(Ui.round(0, 18f), 18f)
             b.isClickable = true
-            b.contentDescription = g.name
+            b.contentDescription = label
             b.setOnClickListener { gesture(g) }
             gest.addView(b, LinearLayout.LayoutParams(0, Ui.u(88), 1f))
         }
@@ -132,9 +135,9 @@ class RobotScreen(a: MainActivity) : Screen(a) {
     private class Prog(val name: String, val scene: String, val text: String, val seconds: Int, val min: Int, val max: Int, val step: Int,
                        val go: String, val make: (Long) -> JobSpec)
 
-    private fun program(p: Prog, preset: Int = p.seconds, label: String = p.name) {
+    private fun program(p: Prog, preset: Int = p.seconds, label: String = tr(p.name)) {
         var sec = preset.coerceIn(p.min, p.max)
-        val card = sheet(p.scene, label, p.text)
+        val card = sheet(p.scene, label, tr(p.text))
         val col = card.getChildAt(1) as LinearLayout
         val value = Ui.text(c, Ui.duration(sec), 34f, Ui.TEXT, Ui.DISPLAY).apply { gravity = Gravity.CENTER }
         fun set(d: Int) { sec = (sec + d * p.step).coerceIn(p.min, p.max); value.text = Ui.duration(sec) }
@@ -144,7 +147,7 @@ class RobotScreen(a: MainActivity) : Screen(a) {
         dur.addView(Ui.button(c, "", Ui.Style.SECONDARY, Icon.Kind.PLUS, height = 56) { set(1) }, Ui.lp(Ui.u(70), Ui.WRAP))
         KnobNav.adjustable(dur) { d -> set(d) }
         col.addView(dur, Ui.lp(Ui.MATCH, Ui.WRAP, t = 14))
-        buttons(col, p.go) {
+        buttons(col, tr(p.go)) {
             a.closeOverlay()
             a.startJob(p.make(sec * 1000L))
         }
@@ -152,12 +155,12 @@ class RobotScreen(a: MainActivity) : Screen(a) {
     }
 
     private fun turbo() {
-        val card = sheet("turbo", "Turbo", "Coups très courts à vitesse maximale, sans chauffe. Contenu froid, bol rempli à moitié au plus. 3 secondes maximum par appui. Reste appuyé sur l'écran.")
+        val card = sheet("turbo", tr("Turbo"), tr("Coups très courts à vitesse maximale, sans chauffe. Contenu froid, bol rempli à moitié au plus. 3 secondes maximum par appui. Reste appuyé sur l'écran."))
         val col = card.getChildAt(1) as LinearLayout
-        col.addView(HoldButton(c, "Maintenir pour Turbo", onDown = {
+        col.addView(HoldButton(c, tr("Maintenir pour Turbo"), onDown = {
             a.machine.turboDown(Accessory.BLADE) { v -> if (!v.ok) a.refusal(v) }
         }, onUp = { a.machine.turboUp() }), Ui.lp(Ui.MATCH, Ui.u(76), t = 18))
-        col.addView(Ui.button(c, "Fermer", Ui.Style.GHOST, height = 56) { a.machine.turboUp(); a.closeOverlay() }, Ui.lp(Ui.MATCH, Ui.WRAP, t = 12))
+        col.addView(Ui.button(c, tr("Fermer"), Ui.Style.GHOST, height = 56) { a.machine.turboUp(); a.closeOverlay() }, Ui.lp(Ui.MATCH, Ui.WRAP, t = 12))
         a.showOverlay(card, 760, dismissOnScrim = false)
     }
 
@@ -176,26 +179,29 @@ class RobotScreen(a: MainActivity) : Screen(a) {
 
     private fun buttons(col: LinearLayout, go: String, onGo: () -> Unit) {
         col.addView(Ui.button(c, go, Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 64) { onGo() }, Ui.lp(Ui.MATCH, Ui.WRAP, t = 16))
-        col.addView(Ui.button(c, "Annuler", Ui.Style.GHOST, height = 52) { a.closeOverlay() }, Ui.lp(Ui.MATCH, Ui.WRAP, t = 10))
+        col.addView(Ui.button(c, tr("Annuler"), Ui.Style.GHOST, height = 52) { a.closeOverlay() }, Ui.lp(Ui.MATCH, Ui.WRAP, t = 10))
     }
 
     // ------------------------------------------------------------------ raccourcis par geste
 
-    private class Gesture(val name: String, val icon: Icon.Kind, val list: List<Pair<String, StepMachine>>)
+    private class Gesture(val id: String, val name: String, val icon: Icon.Kind, val list: List<Pair<String, StepMachine>>)
 
     private fun gesture(g: Gesture) {
         val card = Ui.card(c, 26f, Ui.SURFACE2)
         card.setPadding(Ui.u(26), Ui.u(20), Ui.u(26), Ui.u(20))
-        card.addView(Parts.title(c, g.name, 30f))
+        card.addView(Parts.title(c, tr(g.name), 30f))
         val items = ArrayList<Pair<String, () -> Unit>>()
-        if (g.name == "Chauffer") items += Pair("Garder au chaud (60 °C)") { program(WARM) }
-        if (g.name == "Entretien") {
-            items += Pair("Nettoyage pas à pas") { clean() }
-            items += Pair("Historique des cuissons") { a.closeOverlay(); a.push(ActivityScreen(a)) }
+        if (g.id == "heat") items += Pair(tr("Garder au chaud (60 °C)")) { program(WARM) }
+        if (g.id == "clean") {
+            items += Pair(tr("Nettoyage pas à pas")) { clean() }
+            items += Pair(tr("Historique des cuissons")) { a.closeOverlay(); a.push(ActivityScreen(a)) }
         }
-        for ((label, m) in g.list) items += Pair(label) {
-            a.closeOverlay()
-            if (m.program == StepProgram.STEAM) program(STEAM, m.seconds, "Vapeur · $label") else a.push(ManualScreen(a, m, label))
+        for ((rawLabel, m) in g.list) {
+            val label = tr(rawLabel)
+            items += Pair(label) {
+                a.closeOverlay()
+                if (m.program == StepProgram.STEAM) program(STEAM, m.seconds, tr("Vapeur · %s", label)) else a.push(ManualScreen(a, m, label))
+            }
         }
         for (pair in items.chunked(2)) {
             val line = Ui.horizontal(c)
@@ -209,22 +215,22 @@ class RobotScreen(a: MainActivity) : Screen(a) {
             if (pair.size == 1) line.addView(View(c), LinearLayout.LayoutParams(0, 1, 1f))
             card.addView(line, Ui.lp(Ui.MATCH, Ui.WRAP, t = 10))
         }
-        card.addView(Ui.text(c, "Le réglage s'ouvre prêt : tu peux tout changer avant de démarrer.", 15f, Ui.TEXT2), Ui.lp(t = 14))
-        card.addView(Ui.button(c, "Fermer", Ui.Style.GHOST, height = 50) { a.closeOverlay() }, Ui.lp(Ui.MATCH, Ui.WRAP, t = 10))
+        card.addView(Ui.text(c, tr("Le réglage s'ouvre prêt : tu peux tout changer avant de démarrer."), 15f, Ui.TEXT2), Ui.lp(t = 14))
+        card.addView(Ui.button(c, tr("Fermer"), Ui.Style.GHOST, height = 50) { a.closeOverlay() }, Ui.lp(Ui.MATCH, Ui.WRAP, t = 10))
         a.showOverlay(card, 720)
     }
 
     private fun clean() {
         val steps = listOf(
-            "Vide le bol et rince-le à l'eau tiède.",
-            "1 litre d'eau, une goutte de liquide vaisselle, couvercle et gobelet en place.",
-            "Prélavage : 1 min, 50 °C, vitesse 3.",
-            "Vide, rince, essuie le bol ET son dessous : les contacts restent secs.",
+            tr("Vide le bol et rince-le à l'eau tiède."),
+            tr("1 litre d'eau, une goutte de liquide vaisselle, couvercle et gobelet en place."),
+            tr("Prélavage : 1 min, 50 °C, vitesse 3."),
+            tr("Vide, rince, essuie le bol ET son dessous : les contacts restent secs."),
         )
-        val card = sheet("wash", "Nettoyer", steps.withIndex().joinToString("\n") { "${it.index + 1}.  ${it.value}" })
-        buttons(card.getChildAt(1) as LinearLayout, "Ouvrir le prélavage") {
+        val card = sheet("wash", tr("Nettoyer"), steps.withIndex().joinToString("\n") { "${it.index + 1}.  ${it.value}" })
+        buttons(card.getChildAt(1) as LinearLayout, tr("Ouvrir le prélavage")) {
             a.closeOverlay()
-            a.push(ManualScreen(a, m(60, 3, 50), "Prélavage"))
+            a.push(ManualScreen(a, m(60, 3, 50), tr("Prélavage")))
         }
         a.showOverlay(card, 800)
     }
@@ -233,12 +239,12 @@ class RobotScreen(a: MainActivity) : Screen(a) {
 
     private fun timerSheet() {
         if (KitchenTimer.running) {
-            a.confirm("Minuteur", "Encore " + Ui.clock(KitchenTimer.remainingMs()) + ".", "Arrêter", "Fermer", icon = Icon.Kind.TIMER) { KitchenTimer.cancel(); refreshTimer() }
+            a.confirm(tr("Minuteur"), tr("Encore %s.", Ui.clock(KitchenTimer.remainingMs())), tr("Arrêter"), tr("Fermer"), icon = Icon.Kind.TIMER) { KitchenTimer.cancel(); refreshTimer() }
             return
         }
         val card = Ui.card(c, 26f, Ui.SURFACE2)
         card.setPadding(Ui.u(30), Ui.u(26), Ui.u(30), Ui.u(22))
-        card.addView(Parts.title(c, "Minuteur", 30f))
+        card.addView(Parts.title(c, tr("Minuteur"), 30f))
         val value = Ui.text(c, Parts.minutes(timerMin), 54f, Ui.TEXT, Ui.DISPLAY).apply { gravity = Gravity.CENTER }
         fun bump(d: Int) {
             timerMin = TIMES[(TIMES.indexOf(timerMin).coerceAtLeast(0) + d).coerceIn(0, TIMES.size - 1)]
@@ -251,8 +257,8 @@ class RobotScreen(a: MainActivity) : Screen(a) {
         KnobNav.adjustable(row) { d -> bump(d) }
         card.addView(row, Ui.lp(Ui.MATCH, Ui.WRAP, t = 24))
         val buttons = Ui.horizontal(c)
-        buttons.addView(Ui.button(c, "Fermer", Ui.Style.GHOST, height = 60) { a.closeOverlay() }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = Ui.u(12) })
-        buttons.addView(Ui.button(c, "Lancer", Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 60) { KitchenTimer.start(timerMin); a.closeOverlay(); refreshTimer() }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        buttons.addView(Ui.button(c, tr("Fermer"), Ui.Style.GHOST, height = 60) { a.closeOverlay() }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = Ui.u(12) })
+        buttons.addView(Ui.button(c, tr("Lancer"), Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 60) { KitchenTimer.start(timerMin); a.closeOverlay(); refreshTimer() }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
         card.addView(buttons, Ui.lp(Ui.MATCH, Ui.WRAP, t = 26))
         a.showOverlay(card, 560)
     }
@@ -282,9 +288,9 @@ class RobotScreen(a: MainActivity) : Screen(a) {
         // la base n'envoie pas de poids pendant un programme
         weight.text = if (!s.hasSample || s.running) "—" else "${BowlScale.grams} g"
         problem.text = when {
-            !s.hasSample -> "Base non connectée"
+            !s.hasSample -> tr("Base non connectée")
             s.hasFault -> s.faultMessage
-            !s.bowlDetected -> "Bol absent"
+            !s.bowlDetected -> tr("Bol absent")
             else -> ""
         }
     }
@@ -297,26 +303,26 @@ class RobotScreen(a: MainActivity) : Screen(a) {
 
         fun steam(seconds: Int) = StepMachine(StepProgram.STEAM, seconds)
 
-        val KNEAD = Prog("Pétrir", "knead", "Pâtes à pain, pizza, brioche. Lame en place, couvercle verrouillé. Alterne les deux sens à vitesse 4, sans chauffer.",
-            45, 30, 120, 5, "Démarrer") { Programs.knead(it) }
-        val TOAST = Prog("Rissoler", "saute", "Faire dorer oignons, lardons, viandes à 130 °C. Ajoute un peu de matière grasse. La lame remue doucement à l'envers.",
-            420, 180, 840, 30, "Démarrer") { Programs.toast(it) }
-        val STEAM = Prog("Vapeur", "steam", "Verse au moins 500 ml d'eau. Pose la cuve vapeur sur le bol à la place du couvercle, ferme-la avec son couvercle transparent. " +
-            "La lame ne tourne pas. Attention à la vapeur en ouvrant.", 1200, 300, 3600, 60, "Cuve posée, démarrer") { Programs.steam(it) }
-        val WARM = Prog("Garder au chaud", "warm", "60 °C en remuant doucement à l'envers. 60 minutes maximum, pour un plat déjà cuit.",
-            1200, 300, 3600, 300, "Démarrer") { Programs.manual(1, Mcc.levelForCelsius(60), Direction.COUNTER_CLOCKWISE, it, label = "Garder au chaud") }
+        val KNEAD = Prog(trKey("Pétrir"), "knead", trKey("Pâtes à pain, pizza, brioche. Lame en place, couvercle verrouillé. Alterne les deux sens à vitesse 4, sans chauffer."),
+            45, 30, 120, 5, trKey("Démarrer")) { Programs.knead(it) }
+        val TOAST = Prog(trKey("Rissoler"), "saute", trKey("Faire dorer oignons, lardons, viandes à 130 °C. Ajoute un peu de matière grasse. La lame remue doucement à l'envers."),
+            420, 180, 840, 30, trKey("Démarrer")) { Programs.toast(it) }
+        val STEAM = Prog(trKey("Vapeur"), "steam", trKey("Verse au moins 500 ml d'eau. Pose la cuve vapeur sur le bol à la place du couvercle, ferme-la avec son couvercle transparent. " +
+            "La lame ne tourne pas. Attention à la vapeur en ouvrant."), 1200, 300, 3600, 60, trKey("Cuve posée, démarrer")) { Programs.steam(it) }
+        val WARM = Prog(trKey("Garder au chaud"), "warm", trKey("60 °C en remuant doucement à l'envers. 60 minutes maximum, pour un plat déjà cuit."),
+            1200, 300, 3600, 300, trKey("Démarrer")) { Programs.manual(1, Mcc.levelForCelsius(60), Direction.COUNTER_CLOCKWISE, it, label = tr("Garder au chaud")) }
 
         val GESTURES = listOf(
-            Gesture("Hacher", Icon.Kind.SLICE, listOf("Oignon" to m(5, 5), "Ail" to m(3, 7), "Herbes fraîches" to m(4, 7), "Carottes" to m(5, 5),
-                "Râper du parmesan" to m(10, 8), "Noix, amandes" to m(8, 6), "Viande crue" to m(10, 6), "Chapelure (pain sec)" to m(15, 8))),
-            Gesture("Mixer", Icon.Kind.BLEND, listOf("Soupe bien lisse" to m(60, 8), "Smoothie" to m(45, 8), "Compote" to m(30, 6),
-                "Purée pour bébé" to m(40, 7), "Pâte à crêpes" to m(20, 5), "Houmous" to m(60, 7))),
-            Gesture("Chauffer", Icon.Kind.FLAME, listOf("Faire revenir oignon et ail" to m(180, 1, 120), "Réchauffer une soupe" to m(300, 2, 90),
-                "Chauffer du lait" to m(300, 2, 80), "Fondre du chocolat" to m(180, 2, 50), "Fondre du beurre" to m(120, 1, 50), "Lait à 37 °C (yaourts)" to m(300, 1, 37))),
-            Gesture("Pâtisserie", Icon.Kind.CAKE, listOf("Sucre glace" to m(15, 10), "Monter des blancs" to m(240, 4, 0, Accessory.WHISK),
-                "Crème chantilly" to m(90, 4, 0, Accessory.WHISK), "Mélanger une pâte à gâteau" to m(30, 4))),
-            Gesture("Vapeur", Icon.Kind.STEAM, listOf("Légumes" to steam(1200), "Poisson" to steam(900), "Riz au panier" to steam(1080), "Œufs durs" to steam(840))),
-            Gesture("Entretien", Icon.Kind.SPARKLES, listOf("Prélavage du bol" to m(60, 3, 50))),
+            Gesture("chop", trKey("Hacher"), Icon.Kind.SLICE, listOf(trKey("Oignon") to m(5, 5), trKey("Ail") to m(3, 7), trKey("Herbes fraîches") to m(4, 7), trKey("Carottes") to m(5, 5),
+                trKey("Râper du parmesan") to m(10, 8), trKey("Noix, amandes") to m(8, 6), trKey("Viande crue") to m(10, 6), trKey("Chapelure (pain sec)") to m(15, 8))),
+            Gesture("blend", trKey("Mixer"), Icon.Kind.BLEND, listOf(trKey("Soupe bien lisse") to m(60, 8), trKey("Smoothie") to m(45, 8), trKey("Compote") to m(30, 6),
+                trKey("Purée pour bébé") to m(40, 7), trKey("Pâte à crêpes") to m(20, 5), trKey("Houmous") to m(60, 7))),
+            Gesture("heat", trKey("Chauffer"), Icon.Kind.FLAME, listOf(trKey("Faire revenir oignon et ail") to m(180, 1, 120), trKey("Réchauffer une soupe") to m(300, 2, 90),
+                trKey("Chauffer du lait") to m(300, 2, 80), trKey("Fondre du chocolat") to m(180, 2, 50), trKey("Fondre du beurre") to m(120, 1, 50), trKey("Lait à 37 °C (yaourts)") to m(300, 1, 37))),
+            Gesture("pastry", trKey("Pâtisserie"), Icon.Kind.CAKE, listOf(trKey("Sucre glace") to m(15, 10), trKey("Monter des blancs") to m(240, 4, 0, Accessory.WHISK),
+                trKey("Crème chantilly") to m(90, 4, 0, Accessory.WHISK), trKey("Mélanger une pâte à gâteau") to m(30, 4))),
+            Gesture("steam", trKey("Vapeur"), Icon.Kind.STEAM, listOf(trKey("Légumes") to steam(1200), trKey("Poisson") to steam(900), trKey("Riz au panier") to steam(1080), trKey("Œufs durs") to steam(840))),
+            Gesture("clean", trKey("Entretien"), Icon.Kind.SPARKLES, listOf(trKey("Prélavage du bol") to m(60, 3, 50))),
         )
     }
 }

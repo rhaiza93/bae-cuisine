@@ -1,6 +1,7 @@
 package app.toque
 
 import android.content.Context
+import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
 import app.toque.core.machine.RootShell
 import app.toque.core.time.ZoneLookup
@@ -95,7 +96,7 @@ class TimeSync(private val context: Context, private val prefs: Prefs, private v
 
         fun current(): String = TimeZone.getDefault().id
 
-        fun clock(): String = SimpleDateFormat("HH:mm", Locale.FRANCE).apply { timeZone = TimeZone.getDefault() }.format(Date())
+        fun clock(): String = SimpleDateFormat("HH:mm", I18n.locale).apply { timeZone = TimeZone.getDefault() }.format(Date())
 
         @Volatile private var started = false
 

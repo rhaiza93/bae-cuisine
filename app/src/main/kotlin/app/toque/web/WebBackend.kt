@@ -1,5 +1,6 @@
 package app.toque.web
 
+import app.toque.core.i18n.tr
 import app.toque.core.machine.LinkState
 import app.toque.core.machine.Snapshot
 
@@ -57,13 +58,13 @@ object StateJson {
         val bowl = !s.hasSample || s.bowlDetected
         val message = when {
             s.link != LinkState.READY -> when (s.link) {
-                LinkState.OFFLINE -> "Base non connectée"
-                LinkState.ARMING -> "Connexion…"
-                else -> "Connexion perdue"
+                LinkState.OFFLINE -> tr("Base non connectée")
+                LinkState.ARMING -> tr("Connexion…")
+                else -> tr("Connexion perdue")
             }
-            s.hasFault -> s.faultMessage.ifEmpty { "Défaut de la base" }
-            !bowl -> "Bol absent"
-            s.busy || cooking -> "Cuisson en cours"
+            s.hasFault -> s.faultMessage.ifEmpty { tr("Défaut de la base") }
+            !bowl -> tr("Bol absent")
+            s.busy || cooking -> tr("Cuisson en cours")
             else -> ""
         }
         return linkedMapOf(

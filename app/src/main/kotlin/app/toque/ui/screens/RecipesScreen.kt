@@ -21,6 +21,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import app.toque.Prefs
 import app.toque.core.i18n.tr
+import app.toque.core.i18n.trKey
 import app.toque.core.recipes.RecipeFilter
 import app.toque.core.recipes.SearchIndex
 import app.toque.ui.Icon
@@ -96,10 +97,10 @@ class RecipesScreen(a: MainActivity, private val focusSearch: Boolean = false, s
         clear.setOnClickListener { input.setText("") }
         field.addView(clear, LinearLayout.LayoutParams(Ui.u(48), Ui.u(48)))
         bar.addView(field, LinearLayout.LayoutParams(0, Ui.u(56), 1f))
-        filterBtn = Ui.button(c, "Filtres", Ui.Style.SECONDARY, Icon.Kind.SETTINGS, height = 56, textSize = 18f) { openFilters() }
+        filterBtn = Ui.button(c, tr("Filtres"), Ui.Style.SECONDARY, Icon.Kind.SETTINGS, height = 56, textSize = 18f) { openFilters() }
         bar.addView(filterBtn, Ui.lp(Ui.WRAP, Ui.WRAP, l = 12))
         val add = Ui.button(c, "", Ui.Style.SECONDARY, Icon.Kind.PLUS, height = 56) { a.push(CreateScreen(a)) }
-        add.contentDescription = "Créer une recette"
+        add.contentDescription = tr("Créer une recette")
         bar.addView(add, Ui.lp(Ui.u(64), Ui.WRAP, l = 10))
         count = Ui.text(c, "", 17f, Ui.TEXT2)
         root.addView(bar)
@@ -175,7 +176,7 @@ class RecipesScreen(a: MainActivity, private val focusSearch: Boolean = false, s
 
     /** Salé/Sucré, cuisines du monde à gauche, types de plat en haut : le nombre affiché est celui qu'on obtient. */
     private fun buildChips() {
-        Ui.chipText(filterBtn).text = if (chosen.isEmpty()) "Filtres" else "Filtres · ${chosen.size}"
+        Ui.chipText(filterBtn).text = if (chosen.isEmpty()) tr("Filtres") else tr("Filtres · %d", chosen.size)
         val repo = a.app.recipes
         val f = filter
         val set = chosen.toSet()
@@ -188,7 +189,7 @@ class RecipesScreen(a: MainActivity, private val focusSearch: Boolean = false, s
             val by = inTheme.groupBy { it.cuisine }.map { it.key to it.value.size }.filter { it.first.isNotEmpty() }.sortedByDescending { it.second }
             val here = inTheme.filter { f.cuisine.isEmpty() || it.cuisine == f.cuisine }
             val plats = here.groupBy { it.plat }.map { it.key to it.value.size }.filter { it.first.isNotEmpty() }.sortedByDescending { it.second }
-            val labels = Filters.items(repo).filter { it.id in set }.map { it.id to it.label }
+            val labels = Filters.items(repo).filter { it.id in set }.map { it.id to tr(it.label) }
             view.post { if (gen == chipsGeneration) drawChips(inTheme.size, by, here.size, plats, labels) }
         }
     }
@@ -196,9 +197,9 @@ class RecipesScreen(a: MainActivity, private val focusSearch: Boolean = false, s
     private var chipsGeneration = 0
 
     private fun drawChips(total: Int, by: List<Pair<String, Int>>, here: Int, plats: List<Pair<String, Int>>, labels: List<Pair<String, String>>) {
-        Ui.chipText(filterBtn).text = if (chosen.isEmpty()) "Filtres" else "Filtres · ${chosen.size}"
+        Ui.chipText(filterBtn).text = if (chosen.isEmpty()) tr("Filtres") else tr("Filtres · %d", chosen.size)
         themes.removeAllViews()
-        for ((label, t) in listOf("Tout" to "", "Salé" to "Salé", "Sucré" to "Sucré")) {
+        for ((label, t) in listOf(tr("Tout") to "", tr("Salé") to "Salé", tr("Sucré") to "Sucré")) {
             val on = filter.theme == t
             val v = Ui.text(c, label, 17f, if (on) Ui.TEXT else Ui.TEXT2, Ui.MEDIUM).apply { gravity = Gravity.CENTER }
             v.background = Ui.pressable(Ui.round(if (on) Ui.SURFACE3 else 0, 14f), 14f)
@@ -220,18 +221,18 @@ class RecipesScreen(a: MainActivity, private val focusSearch: Boolean = false, s
             row.setOnClickListener { set(filter.copy(cuisine = value, plat = "")) }
             cuisines.addView(row, LinearLayout.LayoutParams(Ui.MATCH, Ui.u(48)))
         }
-        cuisine("Toutes", "", total)
-        for ((k, n) in byCuisine) cuisine(k, k, n)
+        cuisine(tr("Toutes"), "", total)
+        for ((k, n) in byCuisine) cuisine(tr(k), k, n)
 
         chips.removeAllViews()
         fun chip(label: String, selected: Boolean, f: RecipeFilter) {
             chips.addView(Ui.toggleChip(c, label, selected) { set(f) }, Ui.lp(Ui.WRAP, Ui.WRAP, r = 8))
         }
-        chip("Tout $here", filter.plat.isEmpty(), filter.copy(plat = ""))
+        chip(tr("Tout %d", here), filter.plat.isEmpty(), filter.copy(plat = ""))
         // un filtre choisi se retire d'un appui
         for ((id, label) in labels) chips.addView(Ui.toggleChip(c, "$label  ×", true) { chosen.remove(id); buildChips(); search() }, Ui.lp(Ui.WRAP, Ui.WRAP, r = 8))
         for ((p, n) in plats)
-            chip("$p $n", filter.plat == p, filter.copy(plat = if (filter.plat == p) "" else p))
+            chip("${tr(p)} $n", filter.plat == p, filter.copy(plat = if (filter.plat == p) "" else p))
     }
 
     private fun search() {
@@ -242,7 +243,7 @@ class RecipesScreen(a: MainActivity, private val focusSearch: Boolean = false, s
         val base = filter
         val index = repo.index
         val how = sort
-        sortText.text = "Tri : " + SORTS[how]
+        sortText.text = tr("Tri : %s", tr(SORTS[how]))
         searchExec.execute {
             val rule = Filters.accept(repo, set)
             val f = base.copy(accept = { e -> repo.allowed(e) && (rule == null || rule(e)) })
@@ -306,7 +307,7 @@ class RecipesScreen(a: MainActivity, private val focusSearch: Boolean = false, s
     private companion object {
         /** Un seul fil de recherche partagé par tous les écrans Recettes. */
         val searchExec = Executors.newSingleThreadExecutor()
-        val SORTS = listOf("Pertinence", "Les plus rapides", "Les plus autonomes", "De A à Z")
+        val SORTS = listOf(trKey("Pertinence"), trKey("Les plus rapides"), trKey("Les plus autonomes"), trKey("De A à Z"))
     }
 
     private inner class Adapter : BaseAdapter() {
@@ -347,7 +348,7 @@ class RecipesScreen(a: MainActivity, private val focusSearch: Boolean = false, s
             title.text = e.title
             val parts = ArrayList<String>()
             if (e.totalMinutes > 0) parts += app.toque.ui.Parts.minutes(e.totalMinutes)
-            if (e.cuisine.isNotBlank()) parts += e.cuisine
+            if (e.cuisine.isNotBlank()) parts += tr(e.cuisine)
             parts += app.toque.ui.Parts.stops(e)
             meta.text = parts.joinToString(" · ")
             star.visibility = if (a.app.recipes.isFavorite(e.id)) View.VISIBLE else View.GONE

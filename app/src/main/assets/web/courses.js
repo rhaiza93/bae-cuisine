@@ -219,7 +219,7 @@
     return b.n / 1000 * e[4];
   }
   function shopOf(it) {
-    const sp = split(it), e = entryOf(sp.name);
+    const sp = split({ qty: it.qty, unit: it.unit, name: it.orig || it.name }), e = entryOf(sp.name);
     if (!e) return null;
     const b = toBase(qtyOf({ qty: it.qty, unit: sp.unit }), e);
     return { label: e[1], store: e[2], aisle: e[3], euros: costOf(b, e), pantry: !!e[7] };
@@ -231,7 +231,10 @@
     return k > 1500 || (k > 1000 && s <= 2) || (k > 700 && s <= 3 && BATCH_PLAT.test(norm(r.plat || "")));
   }
   const kcalOf = (r) => (r.kcal > 0 && !isBatchKcal(r)) ? r.kcal : 0;   // 0 = inconnu (filtres et planning l'ignorent)
-  const euro = (x) => x >= 10 ? Math.round(x) + " €" : x.toFixed(2).replace(".", ",") + " €";
+  const euro = (x) => {
+    const s = x >= 10 ? String(Math.round(x)) : (window.I18n && window.I18n.lang() === "en" ? x.toFixed(2) : x.toFixed(2).replace(".", ","));
+    return s + " €";
+  };
   function recipeCost(r) {
     let t = 0, known = 0, all = 0;
     for (const g of r.ingredients || []) for (const it of g.items) { all++; const s = shopOf(it); if (s) { known++; t += s.euros; } }
@@ -277,9 +280,9 @@
     const out = [];
     if (!ids || !ids.length) return out;
     for (const g of r.ingredients || []) for (const it of g.items) {
-      const k = clean(" " + norm(it.name) + " ");
+      const k = clean(" " + norm(it.orig || it.name) + " ");
       const bad = ids.map((id) => DIETS.find((x) => x.id === id)).filter((d) => d && !d.test(k, {}));
-      if (bad.length) out.push({ item: it, diets: bad.map((d) => d.label) });
+      if (bad.length) out.push({ item: it, diets: bad.map((d) => (window.I18n ? window.I18n.t(d.label) : d.label)) });
     }
     return out;
   }
@@ -418,9 +421,10 @@
     for (const r of fulls) {
       const f = people && r.servings ? people / r.servings : 1;
       for (const g of r.ingredients || []) for (const it of g.items) {
+        const rawName = it.orig || it.name;
         // ustensiles et accessoires : pas dans la liste de courses
-        if (/plat a gratin|steamtop|soudeuse|sachet pour cuisson|bocaux|^moule|papier|film|glacons|^en plus|pour le moule|^eau$|^eau froide|^eau chaude|^eau tiede/.test(norm(it.name))) continue;
-        const sp = split(it), e = entryOf(sp.name);
+        if (/plat a gratin|steamtop|soudeuse|sachet pour cuisson|bocaux|^moule|papier|film|glacons|^en plus|pour le moule|^eau$|^eau froide|^eau chaude|^eau tiede/.test(norm(rawName))) continue;
+        const sp = split({ qty: it.qty, unit: it.unit, name: rawName }), e = entryOf(sp.name);
         const key = e ? e[1] : sp.name.replace(/\s*\(.*\)|,.*$/, "").trim().replace(/(\w{3,})[sx]$/, "$1");
         const b = toBase(qtyOf({ qty: it.qty, unit: sp.unit }), e);
         const L = lines.get(key) || { label: e ? e[1] : it.name, store: e ? e[2] : "Supermarché", aisle: e ? e[3] : "Autres", pantry: e ? !!e[7] : false, g: 0, ml: 0, u: 0, euros: 0, recipes: new Set(), entry: e };
@@ -429,20 +433,36 @@
         lines.set(key, L);
       }
     }
+    const T = (k, ...a) => (window.I18n ? window.I18n.t(k, ...a) : k);
+    const TL = (x) => (window.I18n ? window.I18n.tl(x) : x);
+    const loc = window.I18n ? window.I18n.locale() : "fr-FR";
+    const dec = (s) => (window.I18n && window.I18n.lang() === "en" ? s : s.replace(".", ","));
     const qtyTxt = (L) => {
       const parts = [];
-      if (L.g) parts.push(L.g >= 1000 ? String(Math.round(L.g / 100) / 10).replace(".", ",") + " kg" : Math.ceil(L.g / 10) * 10 + " g");
-      if (L.ml) parts.push(L.ml >= 1000 ? String(Math.round(L.ml / 100) / 10).replace(".", ",") + " l" : Math.ceil(L.ml / 10) * 10 + " ml");
-      if (L.u) parts.push(Math.ceil(L.u - .05) + (L.entry && L.entry[5] === "u" ? "" : " pièce" + (Math.ceil(L.u) > 1 ? "s" : "")));
+      if (L.g) parts.push(L.g >= 1000 ? T("{0} kg", dec(String(Math.round(L.g / 100) / 10))) : T("{0} g", Math.ceil(L.g / 10) * 10));
+      if (L.ml) parts.push(L.ml >= 1000 ? T("{0} l", dec(String(Math.round(L.ml / 100) / 10))) : T("{0} ml", Math.ceil(L.ml / 10) * 10));
+      if (L.u) {
+        const cnt = Math.ceil(L.u - .05), nU = Math.ceil(L.u);
+        parts.push(L.entry && L.entry[5] === "u" ? String(cnt) : T(nU > 1 ? "{0} pièces" : "{0} pièce", cnt));
+      }
       return parts.join(" + ");
     };
     const all = [...lines.values()].map((L) => Object.assign(L, { qty: qtyTxt(L), recipes: [...L.recipes] }));
     const groups = new Map();
-    for (const L of all) { const k = L.pantry ? "Placard (vérifie avant d'acheter)" : L.store + (L.aisle ? " · " + L.aisle : ""); (groups.get(k) || groups.set(k, []).get(k)).push(L); }
-    const order = (k) => k.startsWith("Placard") ? 9 : k.startsWith("Supermarché") ? 0 : 1;
-    const sorted = [...groups.entries()].sort((a, b) => order(a[0]) - order(b[0]) || a[0].localeCompare(b[0], "fr"));
+    for (const L of all) {
+      const k = L.pantry ? "__pantry__" : L.store + "\t" + (L.aisle || "");
+      let grp = groups.get(k);
+      if (!grp) {
+        const title = L.pantry ? T("Placard (vérifie avant d'acheter)") : TL(L.store) + (L.aisle ? " · " + TL(L.aisle) : "");
+        grp = { key: k, isPantry: L.pantry, isSupermarket: L.store === "Supermarché", title, lines: [] };
+        groups.set(k, grp);
+      }
+      grp.lines.push(L);
+    }
+    const order = (g) => g.isPantry ? 9 : g.isSupermarket ? 0 : 1;
+    const sorted = [...groups.values()].sort((a, b) => order(a) - order(b) || a.title.localeCompare(b.title, loc));
     const total = all.filter((L) => !L.pantry).reduce((s, L) => s + L.euros, 0);
-    return { groups: sorted.map(([k, ls]) => ({ title: k, lines: ls.sort((a, b) => a.label.localeCompare(b.label, "fr")) })), total };
+    return { groups: sorted.map((g) => ({ title: g.title, isPantry: g.isPantry, lines: g.lines.sort((a, b) => TL(a.label).localeCompare(TL(b.label), loc)) })), total };
   }
 
   window.Courses = { kcalOf, isBatchKcal, shopOf, recipeCost, euro, DIETS, dietOK, dietIssues, planWeek, pickCourses, THEMES, shoppingList, protOf, seasonOf, seasonalNow, MONTHS };

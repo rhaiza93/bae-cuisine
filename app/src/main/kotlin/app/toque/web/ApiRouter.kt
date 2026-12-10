@@ -1,5 +1,6 @@
 package app.toque.web
 
+import app.toque.core.i18n.tr
 import app.toque.core.json.Json
 import java.net.Socket
 import java.text.SimpleDateFormat
@@ -22,23 +23,23 @@ class ApiRouter(
 
     fun handle(req: Request, socket: Socket? = null): Response {
         // anti « DNS rebinding » : seul un accès par adresse IP, localhost ou nom .local est accepté
-        if (!WebSecurity.hostAllowed(req.header("host"))) return Response.text(421, "Hôte non autorisé")
+        if (!WebSecurity.hostAllowed(req.header("host"))) return Response.text(421, tr("Hôte non autorisé"))
         val p = req.path
         if (!p.startsWith("/api/")) return static(req)
         val ip = req.ip
-        if (limiter.limited("all:$ip", 900, 60_000)) return Response.error(429, "Trop de requêtes : réessaie dans une minute.")
+        if (limiter.limited("all:$ip", 900, 60_000)) return Response.error(429, tr("Trop de requêtes : réessaie dans une minute."))
         val post = req.method == "POST"
-        if (post && limiter.limited("post:$ip", 90, 60_000)) return Response.error(429, "Trop de commandes : réessaie dans une minute.")
+        if (post && limiter.limited("post:$ip", 90, 60_000)) return Response.error(429, tr("Trop de commandes : réessaie dans une minute."))
         if (req.method == "GET") get(req, p, socket)?.let { return it }
-        if (!post) return Response.error(if (req.method == "GET") 404 else 405, if (req.method == "GET") "Inconnu" else "Méthode non autorisée")
+        if (!post) return Response.error(if (req.method == "GET") 404 else 405, if (req.method == "GET") tr("Inconnu") else tr("Méthode non autorisée"))
 
         // pas de requête « simple » cross-site (text/plain sans pré-vol CORS) : JSON obligatoire
-        if (!WebSecurity.isJson(req.header("content-type"))) return Response.error(415, "JSON attendu.")
+        if (!WebSecurity.isJson(req.header("content-type"))) return Response.error(415, tr("JSON attendu."))
         val body = parseBody(req.body)
         if (p == "/api/pair") return pair(ip, body)
         if (!pairing.authorized(req.header("authorization"))) {
             alertOnce("401:$ip", "commande refusée : appareil non appairé ($ip)")
-            return Response.error(401, "Appaire d'abord ce téléphone avec le code affiché sur le robot.")
+            return Response.error(401, tr("Appaire d'abord ce téléphone avec le code affiché sur le robot."))
         }
         return postAuthed(req, p, body)
     }
@@ -47,14 +48,14 @@ class ApiRouter(
         when {
             p == "/api/info" -> return Response.json(200, backend.info())
             p == "/api/recipes" -> {
-                val c = backend.recipeList() ?: return Response.error(503, "Recettes en cours de chargement : réessaie dans un instant.")
+                val c = backend.recipeList() ?: return Response.error(503, tr("Recettes en cours de chargement : réessaie dans un instant."))
                 val gz = req.acceptsGzip()
                 val r = Response(200, Response.JSON, if (gz) c.gzip else c.json()).with("Cache-Control", "no-store").with("Vary", "Accept-Encoding")
                 return if (gz) r.with("Content-Encoding", "gzip") else r
             }
             p.startsWith("/api/recipes/") -> {
                 val id = UrlCodec.decode(p.removePrefix("/api/recipes/"))
-                val d = backend.recipeDetail(id) ?: return Response.error(404, "Recette introuvable")
+                val d = backend.recipeDetail(id) ?: return Response.error(404, tr("Recette introuvable"))
                 return Response.json(200, d, req)
             }
             p.startsWith("/api/image/") -> {
@@ -65,7 +66,7 @@ class ApiRouter(
             }
             p == "/api/events" -> {
                 // refus AVANT le 200 : l'appli voit une vraie erreur et reste en interrogation au lieu d'osciller
-                if (socket == null || !hub.reserve(req.ip, socket)) return Response.error(503, "Trop de flux en direct.")
+                if (socket == null || !hub.reserve(req.ip, socket)) return Response.error(503, tr("Trop de flux en direct."))
                 return Response(200, sse = true)
             }
             p == "/api/state" -> return Response.json(200, backend.state())
@@ -74,7 +75,7 @@ class ApiRouter(
             p == "/api/week" -> return Response.json(200, backend.week())
         }
         if (!p.startsWith("/api/logs") && p != "/api/history" && p != "/api/reminders" && p != "/api/notes") return null
-        if (!pairing.authorized(req.header("authorization"))) return Response.error(401, "Appaire d'abord ce téléphone avec le code affiché sur le robot.")
+        if (!pairing.authorized(req.header("authorization"))) return Response.error(401, tr("Appaire d'abord ce téléphone avec le code affiché sur le robot."))
         return when (p) {
             "/api/history" -> Response.json(200, backend.history(), req)
             "/api/notes" -> Response.json(200, backend.notes(), req)   // notes personnelles : téléphone appairé
@@ -110,11 +111,11 @@ class ApiRouter(
             }
             Pairing.Result.Wrong -> {
                 backend.journal.add('A', "appairage", "essai refusé depuis $ip : code incorrect")
-                Response.error(403, "Code incorrect : regarde l'écran du robot.")
+                Response.error(403, tr("Code incorrect : regarde l'écran du robot."))
             }
             Pairing.Result.Blocked -> {
                 backend.journal.add('A', "appairage", "essai refusé depuis $ip : trop d'essais")
-                Response.error(429, "Trop d'essais : attends 10 minutes, ou redémarre le robot pour un nouveau code.")
+                Response.error(429, tr("Trop d'essais : attends 10 minutes, ou redémarre le robot pour un nouveau code."))
             }
         }
     }
@@ -125,7 +126,7 @@ class ApiRouter(
             "/api/logs/settings" -> {
                 val d = (body["days"] as? Number)?.toDouble() ?: (body["days"] as? String)?.toDoubleOrNull() ?: Double.NaN
                 val days = Math.round(d).toInt()
-                if (d.isNaN() || days < 1 || days > 90) return Response.error(400, "Durée de 1 à 90 jours.")
+                if (d.isNaN() || days < 1 || days > 90) return Response.error(400, tr("Durée de 1 à 90 jours."))
                 j.days = days
                 j.add('I', "journal", "conservation : $days jour(s)")
                 return Response.json(200, mapOf("ok" to true, "days" to days))
@@ -136,7 +137,7 @@ class ApiRouter(
                 return Response.json(200, mapOf("ok" to true))
             }
             "/api/logs" -> {   // erreur JavaScript ou incohérence vue par le téléphone
-                if (limiter.limited("logs:${req.ip}", 20, 60_000)) return Response.error(429, "Trop d'entrées.")
+                if (limiter.limited("logs:${req.ip}", 20, 60_000)) return Response.error(429, tr("Trop d'entrées."))
                 val lvl = if (body["level"] == "E") 'E' else 'A'
                 val where = (body["where"] as? String)?.take(120)
                 j.add(lvl, "téléphone", str(body["msg"]).take(500) + (if (!where.isNullOrEmpty()) " ($where)" else ""))
@@ -147,7 +148,7 @@ class ApiRouter(
             backend.command(p, body)
         } catch (e: Throwable) {
             j.add('E', "refus", describeSafe(p, body) + " → erreur interne : $e")
-            return Response.error(500, "Erreur interne")
+            return Response.error(500, tr("Erreur interne"))
         }
         if (out != null) {
             // chaque commande et chaque refus sont notés (comme le simulateur)
@@ -157,9 +158,9 @@ class ApiRouter(
         }
         if (p in NOT_YET) {
             j.add('A', "refus", "$p → pas encore sur le robot")
-            return Response.error(501, "Pas encore sur le robot : cette commande arrive avec la prochaine version.")
+            return Response.error(501, tr("Pas encore sur le robot : cette commande arrive avec la prochaine version."))
         }
-        return Response.error(404, "Inconnu")
+        return Response.error(404, tr("Inconnu"))
     }
 
     private fun describeSafe(p: String, body: Map<String, Any?>): String = try { backend.describe(p, body) } catch (_: Throwable) { p }
@@ -171,7 +172,7 @@ class ApiRouter(
             is StaticPath.Result.Ok -> {
                 val mime = StaticPath.mime(r.rel)
                 val entry = staticCache[r.rel] ?: run {
-                    val bytes = backend.asset(r.rel) ?: return Response.text(404, "Introuvable")
+                    val bytes = backend.asset(r.rel) ?: return Response.text(404, tr("Introuvable"))
                     val crc = java.util.zip.CRC32().apply { update(bytes) }
                     // fichiers texte compressés une seule fois (~4 fois moins) ; seul le gzip reste en mémoire (~120 Ko)
                     val gz = if (TEXT_EXT.containsMatchIn(r.rel)) Response.gzip(bytes) else null
@@ -182,7 +183,7 @@ class ApiRouter(
                 if (entry.gzip != null && req.acceptsGzip())
                     return Response(200, mime, entry.gzip).with("Cache-Control", "no-cache").with("ETag", entry.etag)
                         .with("Content-Encoding", "gzip").with("Vary", "Accept-Encoding")
-                val bytes = backend.asset(r.rel) ?: return Response.text(404, "Introuvable")
+                val bytes = backend.asset(r.rel) ?: return Response.text(404, tr("Introuvable"))
                 Response(200, mime, bytes).with("Cache-Control", "no-cache").with("ETag", entry.etag)
             }
         }

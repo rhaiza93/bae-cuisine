@@ -6,12 +6,19 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.os.Handler
 import android.os.Looper
+import app.toque.Prefs
+import app.toque.core.cook.CookPlan
+import app.toque.core.cook.StepAnalysis
+import app.toque.core.cook.StepDoses
+import app.toque.core.i18n.I18n
 import app.toque.core.json.Json
 import app.toque.core.recipes.Recipe
 import app.toque.core.recipes.RecipeCleaner
 import app.toque.core.recipes.RecipeCodec
 import app.toque.core.recipes.RecipeSource
+import app.toque.core.recipes.RecipeTranslator
 import app.toque.core.recipes.SearchIndex
+import app.toque.core.recipes.TextNorm
 import app.toque.web.RecipeClass
 import app.toque.web.RecipeJson
 import java.io.File
@@ -23,11 +30,12 @@ import java.util.concurrent.Executors
  * [RecipeCleaner] (erreurs d'import corrigées, recettes hors limites du Connect écartées, doublons retirés).
  * L'appli fonctionne entièrement hors ligne ; seule la synchro passe par le réseau.
  */
-class RecipeRepo(private val context: Context) {
-    private val helper = object : SQLiteOpenHelper(context, "recettes.db", null, 5) {
+class RecipeRepo(private val context: Context, private val prefs: Prefs = Prefs(context)) {
+    private val helper = object : SQLiteOpenHelper(context, "recettes.db", null, 6) {
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL("CREATE TABLE recipes (id TEXT PRIMARY KEY, title TEXT NOT NULL, json TEXT NOT NULL, updated INTEGER NOT NULL)")
             db.execSQL("CREATE TABLE favorites (id TEXT PRIMARY KEY)")
+            translationsTable(db)
             prepared(db)
         }
 
@@ -47,6 +55,11 @@ class RecipeRepo(private val context: Context) {
             if (oldVersion in 2..3) for (col in listOf("kw TEXT NOT NULL DEFAULT ''", "diets INTEGER NOT NULL DEFAULT 0", "difficulty INTEGER NOT NULL DEFAULT 1", "kcal INTEGER NOT NULL DEFAULT 0"))
                 db.execSQL("ALTER TABLE prepared ADD COLUMN $col")
             if (oldVersion in 2..4) db.execSQL("ALTER TABLE prepared ADD COLUMN ings TEXT NOT NULL DEFAULT ''")
+            if (oldVersion < 6) translationsTable(db)
+        }
+
+        private fun translationsTable(db: SQLiteDatabase) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS translations (id TEXT NOT NULL, lang TEXT NOT NULL, hash TEXT NOT NULL, json TEXT NOT NULL, source TEXT NOT NULL, PRIMARY KEY (id, lang))")
         }
 
         /** Catalogue nettoyé, prêt à chercher et à envoyer : calculé une fois, relu en quelques secondes au démarrage. */
@@ -251,21 +264,136 @@ class RecipeRepo(private val context: Context) {
         log("${ready.size} recettes préparées en ${System.currentTimeMillis() - t0} ms")
     }
 
+    private val phraseLock = Any()
+    private var phraseLang = ""
+    private var phraseMap: Map<String, String> = emptyMap()
+
+    fun translateEnabled(): Boolean = prefs.translateRecipes && (I18n.code == "en" || I18n.code == "de")
+
+    fun phrasesFor(lang: String = I18n.code): Map<String, String> = synchronized(phraseLock) {
+        val code = lang.substringBefore('-').lowercase()
+        if (code != "en" && code != "de") return emptyMap()
+        if (phraseLang == code) return phraseMap
+        phraseLang = code
+        phraseMap = try {
+            val txt = context.assets.open("recettes/phrases-$code.json").use { it.readBytes().toString(Charsets.UTF_8) }
+            RecipeTranslator.decodePhrases(txt)
+        } catch (_: Throwable) {
+            emptyMap()
+        }
+        phraseMap
+    }
+
+    fun cachedTranslation(id: String, lang: String, hash: String): RecipeTranslator.RecipeTranslation? {
+        val code = lang.substringBefore('-').lowercase()
+        if (code != "en" && code != "de") return null
+        return helper.readableDatabase.rawQuery(
+            "SELECT hash, json FROM translations WHERE id = ? AND lang = ?",
+            arrayOf(id, code),
+        ).use { c ->
+            if (!c.moveToFirst()) return@use null
+            if (c.getString(0) != hash) return@use null
+            RecipeTranslator.decode(c.getString(1))
+        }
+    }
+
+    fun hasCachedTranslation(id: String, lang: String = I18n.code): Boolean {
+        val r = getCanonical(id) ?: return false
+        return cachedTranslation(id, lang, RecipeTranslator.hash(r)) != null
+    }
+
+    fun saveTranslation(id: String, lang: String, hash: String, t: RecipeTranslator.RecipeTranslation, source: String) {
+        val code = lang.substringBefore('-').lowercase()
+        if (code != "en" && code != "de") return
+        val json = RecipeTranslator.encode(t)
+        exec.submit {
+            val db = helper.writableDatabase
+            val v = ContentValues()
+            v.put("id", id)
+            v.put("lang", code)
+            v.put("hash", hash)
+            v.put("json", json)
+            v.put("source", source)
+            db.insertWithOnConflict("translations", null, v, SQLiteDatabase.CONFLICT_REPLACE)
+            publish()
+        }.get()
+    }
+
+    fun needsOnlineTranslation(id: String, lang: String = I18n.code): Boolean {
+        val code = lang.substringBefore('-').lowercase()
+        if (!prefs.translateRecipes || (code != "en" && code != "de")) return false
+        if (id.startsWith("perso-") || id.startsWith("monde-")) return false
+        val r = getCanonical(id) ?: return false
+        if (!RecipeTranslator.looksFrench(r)) return false
+        return cachedTranslation(id, code, RecipeTranslator.hash(r)) == null
+    }
+
+    /** Recharge l'affichage et l'index (après changement de langue ou de réglage de traduction), sans tout recalculer. */
+    fun reloadDisplay() {
+        exec.execute { publish() }
+    }
+
+    private fun translateDisplay(r: Recipe, lang: String = I18n.code): Recipe {
+        val phrases = phrasesFor(lang)
+        val cached = cachedTranslation(r.id, lang, RecipeTranslator.hash(r))
+        return RecipeTranslator.translate(r, lang, phrases, cached)
+    }
+
+    private fun loadCachedSummaries(db: SQLiteDatabase, lang: String): Map<String, Pair<String, List<String>>> {
+        if (lang != "en" && lang != "de") return emptyMap()
+        val out = HashMap<String, Pair<String, List<String>>>()
+        db.rawQuery("SELECT id, json FROM translations WHERE lang = ?", arrayOf(lang)).use { c ->
+            while (c.moveToNext()) {
+                val t = RecipeTranslator.decode(c.getString(1)) ?: continue
+                if (t.title.isNotBlank() || t.items.isNotEmpty()) {
+                    out[c.getString(0)] = t.title to t.items.map { it.name }
+                }
+            }
+        }
+        return out
+    }
+
+    fun cachedIngredientNames(lang: String = I18n.code): Map<String, List<String>> =
+        loadCachedSummaries(helper.readableDatabase, lang).mapValues { it.value.second }
+
+    private fun enrichTerms(baseTerms: String, origTitle: String, dispTitle: String, translatedIngs: List<String>): String {
+        val titleExtra = if (dispTitle != origTitle) TextNorm.tokens(dispTitle).joinToString(" ") else ""
+        val ingExtra = if (translatedIngs.isNotEmpty()) translatedIngs.flatMap { TextNorm.tokens(it) }.distinct().joinToString(" ") else ""
+        if (titleExtra.isEmpty() && ingExtra.isEmpty()) return baseTerms
+        val parts = baseTerms.split('|').toMutableList()
+        while (parts.size < 4) parts.add("")
+        if (titleExtra.isNotEmpty()) parts[0] = (parts[0] + " " + titleExtra).trim()
+        if (ingExtra.isNotEmpty()) parts[2] = (parts[2] + " " + ingExtra).trim()
+        return parts.joinToString("|")
+    }
+
     /** Charge le catalogue préparé et les recettes créées. */
     private fun publish() {
         val t0 = System.currentTimeMillis()
         val db = helper.readableDatabase
+        val translate = translateEnabled()
+        val lang = I18n.code
+        val phrases = if (translate) phrasesFor(lang) else emptyMap()
+        val cachedMap = if (translate) loadCachedSummaries(db, lang) else emptyMap()
         val favs = HashSet<String>()
         db.rawQuery("SELECT id FROM favorites", null).use { c -> while (c.moveToNext()) favs += c.getString(0) }
         val docs = ArrayList<SearchIndex.Doc>(2100)
-        db.rawQuery("SELECT id, title, category, tags, source, minutes, image, machine, norm, rating, ratings, terms, theme, cuisine, plat, stops, kw, diets, difficulty, kcal FROM prepared ORDER BY ord", null).use { c ->
+        db.rawQuery("SELECT id, title, category, tags, source, minutes, image, machine, norm, rating, ratings, terms, theme, cuisine, plat, stops, kw, diets, difficulty, kcal, ings FROM prepared ORDER BY ord", null).use { c ->
             while (c.moveToNext()) {
                 val id = c.getString(0)
+                val rawTitle = c.getString(1)
                 val source = try { RecipeSource.valueOf(c.getString(4)) } catch (_: Exception) { RecipeSource.IMPORTED }
-                docs += SearchIndex.Doc(SearchIndex.Entry(id, c.getString(1), c.getString(2), c.getString(3).split(TAG_SEP).filter { it.isNotEmpty() },
-                    id in favs, source, c.getInt(5), c.getString(6), c.getInt(7), c.getString(8), c.getDouble(9), c.getInt(10),
+                val kw = c.getString(16)
+                val cached = cachedMap[id]
+                val dispTitle = if (!translate) rawTitle else cached?.first?.takeIf { it.isNotBlank() }
+                    ?: if (RecipeTranslator.looksFrenchText("$rawTitle $kw")) RecipeTranslator.translateTitle(rawTitle, lang, phrases) else rawTitle
+                val transIngs = if (!translate) emptyList() else cached?.second?.filter { it.isNotBlank() }
+                    ?: if (RecipeTranslator.looksFrenchText("$rawTitle $kw")) c.getString(20).split('|').filter { it.isNotBlank() }.map { RecipeTranslator.translateIngredient(it, lang, phrases) } else emptyList()
+                val terms = if (!translate) c.getString(11) else enrichTerms(c.getString(11), rawTitle, dispTitle, transIngs)
+                docs += SearchIndex.Doc(SearchIndex.Entry(id, dispTitle, c.getString(2), c.getString(3).split(TAG_SEP).filter { it.isNotEmpty() },
+                    id in favs, source, c.getInt(5), c.getString(6), c.getInt(7), TextNorm.normalize(dispTitle), c.getDouble(9), c.getInt(10),
                     c.getString(12), c.getString(13), c.getString(14), c.getInt(15),
-                    c.getString(16), c.getInt(17), c.getInt(18), c.getInt(19)), c.getString(11))
+                    kw, c.getInt(17), c.getInt(18), c.getInt(19)), terms)
             }
         }
         // jamais préparé (premier lancement) : on attend la préparation plutôt que d'afficher un catalogue vide
@@ -273,12 +401,14 @@ class RecipeRepo(private val context: Context) {
         val ids = docs.mapTo(HashSet()) { it.entry.id }
         val created = users().filter { ids.add(it.id) }
         for (r in created) {
-            val d = SearchIndex.docOf(r.copy(favorite = r.id in favs))
+            val disp = if (translate) translateDisplay(r, lang) else r
+            val d = SearchIndex.docOf(disp.copy(favorite = r.id in favs))
             val k = RecipeClass.classify(r)
             val kw = regimes.keywords(r.allIngredients.map { it.name }, r.title)
             val e = d.entry
+            val terms = if (!translate || disp === r) d.terms else enrichTerms(d.terms, r.title, disp.title, r.allIngredients.map { it.name })
             docs += SearchIndex.Doc(SearchIndex.Entry(e.id, e.title, e.category, e.tags, e.favorite, e.source, e.totalMinutes, e.image, e.machineSteps, e.normTitle,
-                e.rating, e.ratingCount, k.theme, k.cuisine, k.plat, RecipeJson.analyze(r).stops, kw, regimes.mask(kw, r.tags), r.difficulty), d.terms)
+                e.rating, e.ratingCount, k.theme, k.cuisine, k.plat, RecipeJson.analyze(r).stops, kw, regimes.mask(kw, r.tags), r.difficulty), terms)
         }
         memory = created.associateBy { it.id }
         visible = ids
@@ -301,24 +431,68 @@ class RecipeRepo(private val context: Context) {
     fun summariesJson(index: SearchIndex): String {
         val fav = HashSet<String>()
         for (en in index.entries) if (en.favorite) fav += en.id
+        val translate = translateEnabled()
+        val lang = I18n.code
+        val phrases = if (translate) phrasesFor(lang) else emptyMap()
+        val cachedMap = if (translate) loadCachedSummaries(helper.readableDatabase, lang) else emptyMap()
         val sb = StringBuilder(1_000_000).append("{\"recipes\":[")
         var first = true
-        fun add(id: String, summary: String) {
+        fun addRaw(id: String, summary: String) {
             if (!first) sb.append(',')
             first = false
             if (id in fav) sb.append(summary, 0, summary.length - 1).append(",\"favorite\":true}") else sb.append(summary)
         }
-        helper.readableDatabase.rawQuery("SELECT id, summary FROM prepared ORDER BY ord", null).use { c ->
-            while (c.moveToNext()) add(c.getString(0), c.getString(1))
+        fun addTranslated(id: String, summary: String, rawTitle: String, rawIngs: String, kw: String) {
+            val cached = cachedMap[id]
+            val isFr = RecipeTranslator.looksFrenchText("$rawTitle $kw")
+            if (cached == null && !isFr) { addRaw(id, summary); return }
+            val m = (Json.parse(summary) as? Map<*, *>)?.let { LinkedHashMap<Any?, Any?>(it) } ?: run { addRaw(id, summary); return }
+            val dispTitle = cached?.first?.takeIf { it.isNotBlank() } ?: RecipeTranslator.translateTitle(rawTitle, lang, phrases)
+            val ingList = rawIngs.split('|').filter { it.isNotBlank() }
+            val cachedIngs = cached?.second
+            val dispIngs = ingList.take(30).mapIndexed { idx, s ->
+                cachedIngs?.getOrNull(idx)?.takeIf { it.isNotBlank() } ?: RecipeTranslator.translateIngredient(s, lang, phrases)
+            }
+            val origShort = ingList.take(30)
+            m["title"] = dispTitle
+            m["ing"] = dispIngs
+            if (dispIngs != origShort) m["ingOrig"] = origShort
+            if (kw.isNotBlank()) m["keywords"] = kw
+            if (id in fav) m["favorite"] = true
+            if (!first) sb.append(',')
+            first = false
+            sb.append(Json.write(m))
         }
-        for (r in memory.values) add(r.id, Json.write(RecipeJson.summary(r, false)))
+        helper.readableDatabase.rawQuery("SELECT id, summary, title, ings, kw FROM prepared ORDER BY ord", null).use { c ->
+            while (c.moveToNext()) {
+                val id = c.getString(0)
+                val summary = c.getString(1)
+                if (!translate) addRaw(id, summary) else addTranslated(id, summary, c.getString(2), c.getString(3), c.getString(4))
+            }
+        }
+        for (r in memory.values) {
+            if (!translate) {
+                addRaw(r.id, Json.write(RecipeJson.summary(r, false)))
+            } else {
+                val disp = translateDisplay(r, lang)
+                val sum = RecipeJson.summary(disp, r.id in fav)
+                if (disp !== r) {
+                    sum["keywords"] = regimes.keywords(r.allIngredients.map { it.name }, r.title)
+                    val origShort = r.allIngredients.map { it.name }.take(30)
+                    if (sum["ing"] != origShort) sum["ingOrig"] = origShort
+                }
+                if (!first) sb.append(',')
+                first = false
+                sb.append(Json.write(sum))
+            }
+        }
         return sb.append("]}").toString()
     }
 
     val count: Int get() = index.entries.size
 
-    /** Lecture d'une recette (rapide : une seule ligne). */
-    fun get(id: String): Recipe? {
+    /** Recette canonique (langue d'origine, pour l'analyse de sécurité, les courses, le régime et l'édition). */
+    fun getCanonical(id: String): Recipe? {
         memory[id]?.let { return it.copy(favorite = isFavorite(id)) }
         val v = visible
         if (v != null && id !in v) return null   // écartée au nettoyage (hors limites, doublon…)
@@ -331,6 +505,34 @@ class RecipeRepo(private val context: Context) {
             } ?: return null
             return r.copy(favorite = isFavorite(id))
         }
+    }
+
+    /** Lecture d'une recette pour l'affichage (traduite si l'option est active). */
+    fun get(id: String): Recipe? {
+        val raw = getCanonical(id) ?: return null
+        return if (translateEnabled()) translateDisplay(raw) else raw
+    }
+
+    fun plan(id: String): CookPlan? {
+        val raw = getCanonical(id) ?: return null
+        val base = StepAnalysis.plan(raw)
+        if (!translateEnabled()) return base
+        val disp = translateDisplay(raw)
+        return if (disp === raw) base else RecipeTranslator.translatePlan(base, disp)
+    }
+
+    fun plan(displayRecipe: Recipe): CookPlan {
+        val raw = getCanonical(displayRecipe.id) ?: return StepAnalysis.plan(displayRecipe)
+        val base = StepAnalysis.plan(raw)
+        return if (displayRecipe === raw || !translateEnabled()) base else RecipeTranslator.translatePlan(base, displayRecipe)
+    }
+
+    fun doses(id: String, stepIndex: Int, scale: Double = 1.0): List<StepDoses.Dose> {
+        val raw = getCanonical(id) ?: return emptyList()
+        val base = StepDoses.of(raw, stepIndex, scale)
+        if (!translateEnabled() || base.isEmpty()) return base
+        val disp = translateDisplay(raw)
+        return if (disp === raw) base else RecipeTranslator.translateDoses(raw, disp, base)
     }
 
     /** Recette créée sur le téléphone (déjà validée) : enregistrée dans un fichier, puis l'index est refait. */

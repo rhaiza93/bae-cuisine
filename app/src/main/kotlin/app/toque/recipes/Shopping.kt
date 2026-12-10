@@ -2,6 +2,8 @@ package app.toque.recipes
 
 import android.content.Context
 import app.toque.core.cook.Norm
+import app.toque.core.i18n.I18n
+import app.toque.core.i18n.tr
 import app.toque.core.json.Json
 import app.toque.core.recipes.Ingredient
 import app.toque.core.recipes.Recipe
@@ -11,7 +13,7 @@ import java.util.Random
 /** Semaine et courses, mêmes tables et mêmes calculs que courses.js sur le téléphone. Prix moyens estimés, pas relevés. */
 class Shopping(private val context: Context) {
     class Line(val key: String, val label: String, val qty: String, val euros: Double, val pantry: Boolean)
-    class Group(val title: String, val lines: List<Line>)
+    class Group(val title: String, val lines: List<Line>, val isPantry: Boolean = false, val isSupermarket: Boolean = false)
     class Result(val groups: List<Group>, val total: Double)
 
     private class Price(val re: Regex, val label: String, val store: String, val aisle: String, val euros: Double, val per: String, val piece: Double, val pantry: Boolean)
@@ -100,25 +102,32 @@ class Shopping(private val context: Context) {
                 }
             }
         }
-        val groups = LinkedHashMap<String, ArrayList<Line>>()
+        val groups = LinkedHashMap<Pair<Int, String>, Pair<String, ArrayList<Line>>>()
         for ((k, s) in sums) {
-            val title = if (s.pantry) "Placard (vérifie)" else s.store + if (s.aisle.isEmpty()) "" else " · " + s.aisle
-            groups.getOrPut(title) { ArrayList() }.add(Line(k, s.label.replaceFirstChar { it.uppercaseChar() }, text(s), s.euros, s.pantry))
+            val rank = if (s.pantry) 9 else if (s.store == "Supermarché") 0 else 1
+            val rawKey = if (s.pantry) "__pantry__" else "${s.store}|${s.aisle}"
+            val title = if (s.pantry) tr("Placard (vérifie)") else tr(s.store) + if (s.aisle.isEmpty()) "" else " · " + tr(s.aisle)
+            val entry = groups.getOrPut(rank to rawKey) { title to ArrayList() }
+            entry.second.add(Line(k, tr(s.label).replaceFirstChar { it.uppercaseChar() }, text(s), s.euros, s.pantry))
         }
-        fun order(t: String) = if (t.startsWith("Placard")) 9 else if (t.startsWith("Supermarché")) 0 else 1
-        return Result(groups.entries.sortedWith(compareBy({ order(it.key) }, { it.key })).map { g -> Group(g.key, g.value.sortedBy { it.label }) },
-            sums.values.filter { !it.pantry }.sumOf { it.euros })
+        return Result(
+            groups.entries.sortedWith(compareBy({ it.key.first }, { it.value.first })).map { g ->
+                val rank = g.key.first
+                Group(g.value.first, g.value.second.sortedBy { it.label }, isPantry = rank == 9, isSupermarket = rank == 0)
+            },
+            sums.values.filter { !it.pantry }.sumOf { it.euros },
+        )
     }
 
     private fun text(s: Sum): String {
-        fun big(v: Double, small: String, large: String) = if (v >= 1000) String.format(java.util.Locale.FRANCE, "%.1f", v / 1000).removeSuffix(",0") + " " + large
+        fun big(v: Double, small: String, large: String) = if (v >= 1000) String.format(I18n.locale, "%.1f", v / 1000).removeSuffix(",0").removeSuffix(".0") + " " + large
         else "${Math.ceil(v / 10).toInt() * 10} $small"
         val p = ArrayList<String>()
         if (s.g > 0) p += big(s.g, "g", "kg")
         if (s.ml > 0) p += big(s.ml, "ml", "l")
         if (s.u > 0) {
             val n = Math.ceil(s.u - .05).toInt()
-            p += "$n" + if (s.price?.per == "u") "" else if (n > 1) " pièces" else " pièce"
+            p += "$n" + if (s.price?.per == "u") "" else " " + if (n > 1) tr("pièces") else tr("pièce")
         }
         return p.joinToString(" + ")
     }

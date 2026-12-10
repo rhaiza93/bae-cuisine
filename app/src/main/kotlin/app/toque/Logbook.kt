@@ -1,6 +1,8 @@
 package app.toque
 
 import android.content.Context
+import app.toque.core.i18n.tr
+import app.toque.core.i18n.trKey
 import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -22,7 +24,10 @@ import java.util.Locale
  * - La durée de conservation est dans journal/jours.txt (lisible par les deux processus).
  */
 class Logbook(context: Context) {
-    enum class Level(val letter: Char, val label: String) { INFO('I', "Info"), WARN('A', "Attention"), ERROR('E', "Erreur") }
+    enum class Level(val letter: Char, val key: String) {
+        INFO('I', trKey("Info")), WARN('A', trKey("Attention")), ERROR('E', trKey("Erreur"));
+        val label: String get() = tr(key)
+    }
 
     data class Entry(val time: String, val level: Level, val tag: String, val message: String) {
         fun line() = "$time ${level.letter} [$tag] $message"

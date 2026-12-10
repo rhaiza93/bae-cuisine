@@ -1,5 +1,6 @@
 package app.toque.web
 
+import app.toque.core.i18n.tr
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.IOException
@@ -77,7 +78,7 @@ class WebServer(
         if (!enter(ip)) {
             try {
                 socket.soTimeout = 1000
-                HttpWriter.write(socket.getOutputStream(), Response.error(503, "Trop de connexions depuis cet appareil."), false)
+                HttpWriter.write(socket.getOutputStream(), Response.error(503, tr("Trop de connexions depuis cet appareil.")), false)
             } catch (_: Throwable) {
             }
             try { socket.close() } catch (_: Throwable) {}
@@ -90,7 +91,7 @@ class WebServer(
             // saturé : on refuse proprement plutôt que d'empiler les connexions en mémoire
             try {
                 socket.soTimeout = 1000
-                HttpWriter.write(socket.getOutputStream(), Response.error(503, "Robot occupé : réessaie dans un instant."), false)
+                HttpWriter.write(socket.getOutputStream(), Response.error(503, tr("Robot occupé : réessaie dans un instant.")), false)
             } catch (_: Throwable) {
             }
             try { socket.close() } catch (_: Throwable) {}
@@ -110,7 +111,7 @@ class WebServer(
                 val req = try {
                     HttpParser.read(input, ip) ?: break
                 } catch (e: HttpError) {
-                    HttpWriter.write(out, Response.error(e.status, e.message ?: "Requête invalide"), false)
+                    HttpWriter.write(out, Response.error(e.status, e.message ?: tr("Requête invalide")), false)
                     break
                 } catch (_: SocketTimeoutException) {
                     break
@@ -119,10 +120,10 @@ class WebServer(
                 val res = try {
                     router.handle(req, socket)
                 } catch (e: HttpError) {
-                    Response.error(e.status, e.message ?: "Requête invalide")
+                    Response.error(e.status, e.message ?: tr("Requête invalide"))
                 } catch (e: Throwable) {
                     onError(req.method + " " + req.path.take(80), e)
-                    Response.error(500, "Erreur interne")
+                    Response.error(500, tr("Erreur interne"))
                 }
                 if (res.sse) {
                     handedOff = true

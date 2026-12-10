@@ -17,6 +17,7 @@ import app.toque.ToqueApp
 import app.toque.TimeSync
 import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
+import app.toque.core.i18n.trKey
 import app.toque.core.machine.RootShell
 import app.toque.core.machine.Snapshot
 import app.toque.core.time.ZoneLookup
@@ -84,7 +85,7 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         machine.addView(modeRow, Ui.lp(t = 4))
         twinBox = Ui.horizontal(c)
         host = field(a.prefs.twinHost, tr("Hôte"))
-        port = field(a.prefs.twinPort.toString(), "Port").apply { inputType = InputType.TYPE_CLASS_NUMBER }
+        port = field(a.prefs.twinPort.toString(), tr("Port")).apply { inputType = InputType.TYPE_CLASS_NUMBER }
         twinBox.addView(host, LinearLayout.LayoutParams(0, Ui.u(58), 1f).apply { rightMargin = Ui.u(10) })
         twinBox.addView(port, LinearLayout.LayoutParams(Ui.u(120), Ui.u(58)))
         machine.addView(twinBox, Ui.lp(t = 12))
@@ -129,13 +130,19 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         WebControl.onChange = { if (::webText.isInitialized) renderWeb() }
         renderWeb()
 
-        // ---- Langue (titre bilingue : trouvable quelle que soit la langue affichée)
-        val language = section(right, "Langue · Language", Icon.Kind.GLOBE)
+        // ---- Langue (titre trilingue : trouvable quelle que soit la langue affichée)
+        val language = section(right, "Langue · Language · Sprache", Icon.Kind.GLOBE)
         val options = listOf(I18n.AUTO to tr("Automatique (langue du système)")) + I18n.languages.map { it.code to it.name }
         language.addView(dropdown(options, a.prefs.language) { code ->
             a.prefs.language = code
             a.applyLanguage()
         }, Ui.lp(Ui.MATCH, Ui.u(58), t = 4))
+        language.addView(toggle(tr("Traduire les recettes (ingrédients et étapes)"), a.prefs.translateRecipes) { on ->
+            a.prefs.translateRecipes = on
+            a.app.recipes.reloadDisplay()
+            WebControl.store?.bump()
+        }, Ui.lp(t = 22))
+        note(language, tr("Traduit les titres, ingrédients et étapes des recettes en français vers la langue choisie."))
 
         // ---- Date et heure
         val time = section(right, tr("Date et heure"), Icon.Kind.CLOCK)
@@ -187,10 +194,10 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         tools.addView(Ui.text(c, tr("Bae Cuisine %s · protocole d'après le Monsieur Cuisine Developer SDK (licence MIT). " +
             "Projet indépendant, non affilié à Lidl ni à SilverCrest.", version), 14f, Ui.TEXT3).apply { setLineSpacing(0f, 1.1f) }, Ui.lp(t = 12))
 
-        val vendor = section(right, "Appli d'origine", Icon.Kind.SWAP)
-        vendor.addView(Ui.button(c, "Ouvrir l'écran d'origine", Ui.Style.PRIMARY, Icon.Kind.LINK, height = 64) { a.openVendorApp() }, Ui.lp(Ui.MATCH, Ui.WRAP))
-        note(vendor, "Temporaire : un bouton « Retour à Bae Cuisine » reste affiché par-dessus. Le reste du temps, Bae referme l'appli d'origine, qui ralentit le robot.")
-        vendor.addView(link("Revenir définitivement à l'appli d'origine") { restoreVendor() }, Ui.lp(t = 26))
+        val vendor = section(right, tr("Appli d'origine"), Icon.Kind.SWAP)
+        vendor.addView(Ui.button(c, tr("Ouvrir l'écran d'origine"), Ui.Style.PRIMARY, Icon.Kind.LINK, height = 64) { a.openVendorApp() }, Ui.lp(Ui.MATCH, Ui.WRAP))
+        note(vendor, tr("Temporaire : un bouton « Retour à Bae Cuisine » reste affiché par-dessus. Le reste du temps, Bae referme l'appli d'origine, qui ralentit le robot."))
+        vendor.addView(link(tr("Revenir définitivement à l'appli d'origine")) { restoreVendor() }, Ui.lp(t = 26))
 
         soundSection()
         foodSection()
@@ -221,16 +228,16 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
 
     private fun order() {
         fun p(vararg t: String) = t.mapNotNull { x -> pages.firstOrNull { it.title == x } }
-        cats += Cat("Mon alimentation", Icon.Kind.FOOD, p("Régime", "Allergies et exclusions", "Calories"))
+        cats += Cat(tr("Mon alimentation"), Icon.Kind.FOOD, p(tr("Régime alimentaire"), tr("Allergies et exclusions"), tr("Calories")))
         cats += Cat(tr("Téléphone"), Icon.Kind.PHONE, p(tr("Appli téléphone")))
-        cats += Cat("Connexion", Icon.Kind.WIFI, p(tr("Wi-Fi"), "Alertes"))
-        cats += Cat("Sons et lumière", Icon.Kind.VOLUME, p("Sons et lumière"))
+        cats += Cat(tr("Connexion"), Icon.Kind.WIFI, p(tr("Wi-Fi"), tr("Notifications")))
+        cats += Cat(tr("Sons et lumière"), Icon.Kind.VOLUME, p(tr("Sons et lumière")))
         cats += Cat(tr("Sécurité"), Icon.Kind.SHIELD, p(tr("Sécurité")))
-        cats += Cat("Recettes", Icon.Kind.DOWNLOAD, p(tr("Recettes Lidl")))
+        cats += Cat(tr("Recettes"), Icon.Kind.DOWNLOAD, p(tr("Recettes Lidl")))
         cats += Cat(tr("Mises à jour"), Icon.Kind.SYNC, p(tr("Mises à jour")))
-        cats += Cat("Mon activité", Icon.Kind.CALENDAR, emptyList()) { ActivityScreen(a) }
+        cats += Cat(tr("Mon activité"), Icon.Kind.CALENDAR, emptyList()) { ActivityScreen(a) }
         val used = cats.flatMap { it.pages }.toSet()
-        cats += Cat("Avancé", Icon.Kind.WRENCH, pages.filter { it !in used }.sortedBy { if (it.title == "Appli d'origine") 0 else 1 })
+        cats += Cat(tr("Avancé"), Icon.Kind.WRENCH, pages.filter { it !in used }.sortedBy { if (it.title == tr("Appli d'origine")) 0 else 1 })
     }
 
     private fun open(which: Int) {
@@ -276,11 +283,11 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
     private fun summary(title: String): String {
         val store = WebControl.store
         return when (title) {
-            "Régime" -> store?.diet()?.let { d -> a.app.recipes.regimes.diets.filter { it.id in d }.joinToString(", ") { it.label }.ifEmpty { "Aucun" } } ?: ""
-            "Allergies et exclusions" -> store?.exclude()?.joinToString(", ")?.ifEmpty { "Aucune" } ?: ""
+            tr("Régime alimentaire") -> store?.diet()?.let { d -> a.app.recipes.regimes.diets.filter { it.id in d }.joinToString(", ") { tr(it.label) }.ifEmpty { tr("Aucun") } } ?: ""
+            tr("Allergies et exclusions") -> store?.exclude()?.joinToString(", ") { tr(it) }?.ifEmpty { tr("Aucune") } ?: ""
             tr("Wi-Fi") -> WebControl.addresses().firstOrNull() ?: tr("Non connecté.")
-            "Alertes" -> if (store?.ntfyOn() == true) "Activées" else "Désactivées"
-            tr("Appli téléphone") -> if (!a.prefs.webServer) "Désactivée" else WebControl.links().firstOrNull()?.removePrefix("http://") ?: "Activée"
+            tr("Notifications") -> if (store?.ntfyOn() == true) tr("Activées") else tr("Désactivées")
+            tr("Appli téléphone") -> if (!a.prefs.webServer) tr("Désactivée") else WebControl.links().firstOrNull()?.removePrefix("http://") ?: tr("Activée")
             tr("Machine") -> a.prefs.mode.label
             else -> ""
         }
@@ -296,7 +303,7 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
             back.setPadding(Ui.u(10), Ui.u(10), Ui.u(10), Ui.u(10))
             back.background = Ui.pressable(Ui.round(Ui.SURFACE2, 24f), 24f)
             back.isClickable = true
-            back.contentDescription = "Retour"
+            back.contentDescription = tr("Retour")
             back.setOnClickListener { open(from) }
             head.addView(back, LinearLayout.LayoutParams(Ui.u(46), Ui.u(46)).apply { rightMargin = Ui.u(14) })
         }
@@ -321,26 +328,26 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
     private fun note(parent: LinearLayout, text: String) = parent.addView(Ui.text(c, text, 16f, Ui.TEXT2).apply { setLineSpacing(0f, 1.2f) }, Ui.lp(t = 6))
 
     private fun soundSection() {
-        val b = section(menu, "Sons et lumière", Icon.Kind.VOLUME)
+        val b = section(menu, tr("Sons et lumière"), Icon.Kind.VOLUME)
         b.addView(toggle(tr("Sons"), a.prefs.sound) { a.prefs.sound = it })
-        stepper(b, "Volume", { "${a.prefs.soundLevel}" }) { d -> a.prefs.soundLevel += d; a.cue(app.toque.ui.Sounds.Cue.WEIGHT) }
-        b.addView(toggle("Bruit des touches et du bouton", a.prefs.soundTouch) { a.prefs.soundTouch = it }, Ui.lp(t = 14))
-        val cues = listOf("À toi" to app.toque.ui.Sounds.Cue.YOUR_TURN, "C'est prêt" to app.toque.ui.Sounds.Cue.DONE, "Minuteur" to app.toque.ui.Sounds.Cue.TIMER, "Alerte" to app.toque.ui.Sounds.Cue.ALARM)
-        b.addView(Ui.text(c, "Écouter", 16f, Ui.TEXT2), Ui.lp(t = 18, b = 8))
+        stepper(b, tr("Volume"), { "${a.prefs.soundLevel}" }) { d -> a.prefs.soundLevel += d; a.cue(app.toque.ui.Sounds.Cue.WEIGHT) }
+        b.addView(toggle(tr("Bruit des touches et du bouton"), a.prefs.soundTouch) { a.prefs.soundTouch = it }, Ui.lp(t = 14))
+        val cues = listOf(tr("À toi") to app.toque.ui.Sounds.Cue.YOUR_TURN, tr("C'est prêt") to app.toque.ui.Sounds.Cue.DONE, tr("Minuteur") to app.toque.ui.Sounds.Cue.TIMER, tr("Alerte") to app.toque.ui.Sounds.Cue.ALARM)
+        b.addView(Ui.text(c, tr("Écouter"), 16f, Ui.TEXT2), Ui.lp(t = 18, b = 8))
         val row = Ui.horizontal(c)
         for ((l, cue) in cues) row.addView(Ui.button(c, l, Ui.Style.SECONDARY, null, height = 50, textSize = 17f) { a.cue(cue) }, Ui.lp(Ui.WRAP, Ui.WRAP, r = 8))
         b.addView(row)
         b.addView(toggle(tr("Anneau lumineux"), a.prefs.ledRing) { a.prefs.ledRing = it }, Ui.lp(t = 22))
-        note(b, "Bleu : tourne. Orange à rouge : chauffe. Jaune : à toi. Vert : c'est prêt. Pesée : du bleu au vert, rouge si trop. Éclats blancs : 10 dernières secondes. Bleu clair : commande du téléphone. Rouge fixe : bol chaud. Rouge clignotant : alerte.")
+        note(b, tr("Bleu : tourne. Orange à rouge : chauffe. Jaune : à toi. Vert : c'est prêt. Pesée : du bleu au vert, rouge si trop. Éclats blancs : 10 dernières secondes. Bleu clair : commande du téléphone. Rouge fixe : bol chaud. Rouge clignotant : alerte."))
     }
 
     private fun foodSection() {
-        val diet = section(menu, "Régime", Icon.Kind.FOOD)
-        val excl = section(menu, "Allergies et exclusions", Icon.Kind.WARNING)
-        val b = section(menu, "Calories", Icon.Kind.SPEED)
+        val diet = section(menu, tr("Régime alimentaire"), Icon.Kind.FOOD)
+        val excl = section(menu, tr("Allergies et exclusions"), Icon.Kind.WARNING)
+        val b = section(menu, tr("Calories"), Icon.Kind.SPEED)
         val store = WebControl.store
         if (store == null) {
-            for (x in listOf(diet, excl, b)) note(x, "Active l'appli téléphone pour partager ces réglages.")
+            for (x in listOf(diet, excl, b)) note(x, tr("Active l'appli téléphone pour partager ces réglages."))
             return
         }
         dietBody(diet)
@@ -351,10 +358,10 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         var share = num("dinnerShare", 35)
         var prot = num("protein", 0)
         fun save() = store.saveSettings(mapOf("nutrition" to mapOf("kcal" to kcal, "dinnerShare" to share, "protein" to prot, "persons" to n["persons"])))
-        stepper(b, "Calories par jour", { "$kcal" }) { d -> kcal = (kcal + d * 100).coerceIn(1000, 5000); save() }
-        stepper(b, "Part du dîner", { "$share %" }) { d -> share = (share + d * 5).coerceIn(15, 60); save() }
-        stepper(b, "Protéines par repas", { if (prot == 0) "libre" else "$prot g" }) { d -> prot = (prot + d * 5).coerceIn(0, 300); save() }
-        b.addView(toggle("Mode enfant (recettes faciles)", store.kid()) { store.saveSettings(mapOf("kid" to it)); WebControl.syncProfile() }, Ui.lp(t = 22))
+        stepper(b, tr("Calories par jour"), { "$kcal" }) { d -> kcal = (kcal + d * 100).coerceIn(1000, 5000); save() }
+        stepper(b, tr("Part du dîner"), { "$share %" }) { d -> share = (share + d * 5).coerceIn(15, 60); save() }
+        stepper(b, tr("Protéines par repas"), { if (prot == 0) tr("libre") else tr("%d g", prot) }) { d -> prot = (prot + d * 5).coerceIn(0, 300); save() }
+        b.addView(toggle(tr("Mode enfant (recettes faciles)"), store.kid()) { store.saveSettings(mapOf("kid" to it)); WebControl.syncProfile() }, Ui.lp(t = 22))
     }
 
     /** Un régime coché s'applique partout : recettes, idées, frigo, semaine. Partagé avec les téléphones. */
@@ -362,14 +369,14 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         val store = WebControl.store ?: return
         box.removeAllViews()
         val on = store.diet().toHashSet()
-        chips(box, a.app.recipes.regimes.diets.map { it.label }, { i -> a.app.recipes.regimes.diets[i].id in on }) { i ->
+        chips(box, a.app.recipes.regimes.diets.map { tr(it.label) }, { i -> a.app.recipes.regimes.diets[i].id in on }) { i ->
             val id = a.app.recipes.regimes.diets[i].id
             if (!on.remove(id)) on += id
             store.saveSettings(mapOf("diet" to on.toList()))
             WebControl.syncProfile()
             dietBody(box)
         }
-        note(box, "S'applique partout, sur le robot et les téléphones. Pour une allergie grave, lis toujours les étiquettes.")
+        note(box, tr("S'applique partout, sur le robot et les téléphones. Pour une allergie grave, lis toujours les étiquettes."))
     }
 
     private fun excludeBody(box: LinearLayout) {
@@ -382,21 +389,21 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
             excludeBody(box)
         }
         val row = Ui.horizontal(c)
-        val input = field("", "Ex. : kiwi, coriandre…")
+        val input = field("", tr("Ex. : kiwi, coriandre…"))
         row.addView(input, LinearLayout.LayoutParams(0, Ui.u(58), 1f).apply { rightMargin = Ui.u(12) })
-        row.addView(Ui.button(c, "Ajouter", Ui.Style.PRIMARY, Icon.Kind.PLUS, height = 58) {
+        row.addView(Ui.button(c, tr("Ajouter"), Ui.Style.PRIMARY, Icon.Kind.PLUS, height = 58) {
             val words = input.text.toString().split(',', ';').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
             a.hideKeyboard()
             if (words.isNotEmpty()) set((now + words).distinct())
         })
         box.addView(row, Ui.lp(Ui.MATCH, Ui.WRAP))
         if (now.isNotEmpty()) {
-            box.addView(Ui.text(c, "Exclus (toucher pour retirer)", 16f, Ui.TEXT2), Ui.lp(t = 18, b = 10))
-            chips(box, now.map { "$it  ×" }, { true }) { i -> set(now - now[i]) }
+            box.addView(Ui.text(c, tr("Exclus (toucher pour retirer)"), 16f, Ui.TEXT2), Ui.lp(t = 18, b = 10))
+            chips(box, now.map { "${tr(it)}  ×" }, { true }) { i -> set(now - now[i]) }
         }
-        val quick = listOf("champignon", "coriandre", "fruits de mer", "piment", "fromage", "noix", "oignon", "olive").filter { it !in now }
-        box.addView(Ui.text(c, "Ajout rapide", 16f, Ui.TEXT2), Ui.lp(t = 18, b = 10))
-        chips(box, quick, { false }) { i -> set(now + quick[i]) }
+        val quick = listOf(trKey("champignon"), trKey("coriandre"), trKey("fruits de mer"), trKey("piment"), trKey("fromage"), trKey("noix"), trKey("oignon"), trKey("olive")).filter { it !in now }
+        box.addView(Ui.text(c, tr("Ajout rapide"), 16f, Ui.TEXT2), Ui.lp(t = 18, b = 10))
+        chips(box, quick.map { tr(it) }, { false }) { i -> set(now + quick[i]) }
     }
 
     /** Grille de choix à toucher, deux par ligne. */
@@ -415,12 +422,12 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
     }
 
     private fun alertSection() {
-        val b = section(menu, "Alertes", Icon.Kind.BELL)
+        val b = section(menu, tr("Notifications"), Icon.Kind.BELL)
         val store = WebControl.store
-        if (store == null) { note(b, "Active l'appli téléphone pour recevoir des alertes."); return }
-        b.addView(toggle("Alertes sur le téléphone verrouillé", store.ntfyOn()) { store.saveSettings(mapOf("ntfy" to mapOf("on" to it))) })
-        note(b, "« À toi », « C'est prêt », rappels. Passe par l'appli gratuite ntfy, sur un canal secret.")
-        b.addView(Ui.text(c, "Canal à ajouter dans ntfy", 16f, Ui.TEXT2), Ui.lp(t = 18))
+        if (store == null) { note(b, tr("Active l'appli téléphone pour recevoir des alertes.")); return }
+        b.addView(toggle(tr("Alertes sur le téléphone verrouillé"), store.ntfyOn()) { store.saveSettings(mapOf("ntfy" to mapOf("on" to it))) })
+        note(b, tr("« À toi », « C'est prêt », rappels. Passe par l'appli gratuite ntfy, sur un canal secret."))
+        b.addView(Ui.text(c, tr("Canal à ajouter dans ntfy"), 16f, Ui.TEXT2), Ui.lp(t = 18))
         b.addView(Ui.text(c, store.ntfyTopic(), 22f, Ui.ACCENT, Ui.MEDIUM), Ui.lp(t = 4))
     }
 

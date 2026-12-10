@@ -3,6 +3,7 @@ package app.toque.ui.screens
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
+import app.toque.core.i18n.tr
 import app.toque.core.json.Json
 import app.toque.core.json.list
 import app.toque.core.json.obj
@@ -16,7 +17,7 @@ import app.toque.web.WebControl
 
 /** Batch cooking : plusieurs recettes à la suite, dans l'ordre qui salit le moins le bol. Gardé sur le robot. */
 class BatchScreen(a: MainActivity) : Screen(a) {
-    override val title = "Batch cooking"
+    override val title get() = tr("Batch cooking")
     override val tab = "semaine"
 
     private var sel = ArrayList<String>()
@@ -86,20 +87,20 @@ class BatchScreen(a: MainActivity) : Screen(a) {
             x.setPadding(Ui.u(14), Ui.u(14), Ui.u(14), Ui.u(14))
             x.background = Ui.pressable(Ui.round(0, 24f), 24f)
             x.isClickable = true
-            x.contentDescription = "Retirer " + it.recipe.title
+            x.contentDescription = tr("Retirer %s", it.recipe.title)
             x.setOnClickListener { _ -> sel.remove(it.recipe.id); save(); refresh() }
             row.addView(x, LinearLayout.LayoutParams(Ui.u(52), Ui.u(52)))
             list.addView(row, Ui.lp(Ui.MATCH, Ui.WRAP, b = 10))
         }
-        if (p.items.isEmpty()) list.addView(Ui.text(c, "Aucune recette. Touche « Autre proposition ».", 19f, Ui.TEXT2), Ui.lp(t = 12))
-        figure(Parts.minutes(p.robotMin), "au robot")
-        figure("${p.items.size}", if (p.items.size > 1) "recettes" else "recette")
-        figure("${p.washes}", if (p.washes > 1) "lavages du bol" else "lavage du bol")
-        side.addView(Ui.text(c, "Fais refroidir chaque plat en moins de 2 h, puis en boîte fermée au frais.", 16f, Ui.TEXT2).apply { setLineSpacing(0f, 1.2f) }, Ui.lp(t = 10))
+        if (p.items.isEmpty()) list.addView(Ui.text(c, tr("Aucune recette. Touche « Autre proposition »."), 19f, Ui.TEXT2), Ui.lp(t = 12))
+        figure(Parts.minutes(p.robotMin), tr("au robot"))
+        figure("${p.items.size}", if (p.items.size > 1) tr("recettes") else tr("recette"))
+        figure("${p.washes}", if (p.washes > 1) tr("lavages du bol") else tr("lavage du bol"))
+        side.addView(Ui.text(c, tr("Fais refroidir chaque plat en moins de 2 h, puis en boîte fermée au frais."), 16f, Ui.TEXT2).apply { setLineSpacing(0f, 1.2f) }, Ui.lp(t = 10))
         side.addView(Ui.spacer(c, weight = 1f), LinearLayout.LayoutParams(1, 0, 1f))
-        if (sel.size < 8) side.addView(Ui.button(c, "Ajouter", Ui.Style.GHOST, Icon.Kind.PLUS, height = 54, textSize = 18f) { add() }, Ui.lp(Ui.MATCH, Ui.WRAP))
-        side.addView(Ui.button(c, "Autre proposition", Ui.Style.GHOST, Icon.Kind.SYNC, height = 54, textSize = 18f) { sel = ArrayList(Batch.suggest(a.app.recipes.shown())); save(); refresh() }, Ui.lp(Ui.MATCH, Ui.WRAP, t = 10))
-        val go = Ui.button(c, "Commencer", Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 66) {
+        if (sel.size < 8) side.addView(Ui.button(c, tr("Ajouter"), Ui.Style.GHOST, Icon.Kind.PLUS, height = 54, textSize = 18f) { add() }, Ui.lp(Ui.MATCH, Ui.WRAP))
+        side.addView(Ui.button(c, tr("Autre proposition"), Ui.Style.GHOST, Icon.Kind.SYNC, height = 54, textSize = 18f) { sel = ArrayList(Batch.suggest(a.app.recipes.shown())); save(); refresh() }, Ui.lp(Ui.MATCH, Ui.WRAP, t = 10))
+        val go = Ui.button(c, tr("Commencer"), Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 66) {
             ids = ArrayList(p.items.map { it.recipe.id })
             idx = 0
             active = true
@@ -115,8 +116,8 @@ class BatchScreen(a: MainActivity) : Screen(a) {
         val pool = repo.shown().filter { Batch.suitable(it) && it.id !in sel }
         val card = Ui.card(c, 26f, Ui.SURFACE2)
         card.setPadding(Ui.u(26), Ui.u(22), Ui.u(26), Ui.u(18))
-        card.addView(Parts.title(c, "Ajouter", 30f))
-        card.addView(Ui.text(c, "Des recettes qui se gardent plusieurs jours.", 16f, Ui.TEXT2), Ui.lp(t = 4, b = 10))
+        card.addView(Parts.title(c, tr("Ajouter"), 30f))
+        card.addView(Ui.text(c, tr("Des recettes qui se gardent plusieurs jours."), 16f, Ui.TEXT2), Ui.lp(t = 4, b = 10))
         val col = Ui.vertical(c)
         for (e in (pool.filter { it.favorite } + pool.filter { it.image.isNotBlank() }.shuffled()).distinctBy { it.id }.take(20)) {
             val row = Ui.horizontal(c)
@@ -130,7 +131,7 @@ class BatchScreen(a: MainActivity) : Screen(a) {
             col.addView(row)
         }
         card.addView(Ui.scroll(c, col), LinearLayout.LayoutParams(Ui.MATCH, Ui.u(340)))
-        card.addView(Ui.button(c, "Fermer", Ui.Style.GHOST, height = 52) { a.closeOverlay() }, Ui.lp(Ui.MATCH, Ui.WRAP, t = 10))
+        card.addView(Ui.button(c, tr("Fermer"), Ui.Style.GHOST, height = 52) { a.closeOverlay() }, Ui.lp(Ui.MATCH, Ui.WRAP, t = 10))
         a.showOverlay(card, 700)
     }
 
@@ -143,18 +144,18 @@ class BatchScreen(a: MainActivity) : Screen(a) {
             list.addView(row(it, i) { open(it) }, Ui.lp(Ui.MATCH, Ui.WRAP, b = 10))
         }
         val cur = ids.getOrNull(idx)?.let { byId[it] }
-        side.addView(Ui.text(c, "Recette ${minOf(idx + 1, ids.size)} sur ${ids.size}", 17f, Ui.ACCENT, Ui.MEDIUM))
-        if (cur == null) side.addView(Ui.text(c, "Fiche introuvable.", 18f, Ui.TEXT2), Ui.lp(t = 10))
+        side.addView(Ui.text(c, tr("Recette %d sur %d", minOf(idx + 1, ids.size), ids.size), 17f, Ui.ACCENT, Ui.MEDIUM))
+        if (cur == null) side.addView(Ui.text(c, tr("Fiche introuvable."), 18f, Ui.TEXT2), Ui.lp(t = 10))
         else {
             side.addView(Ui.ellipsize(Parts.title(c, cur.recipe.title, 28f), 3), Ui.lp(t = 8))
             cur.before?.let { w -> side.addView(wash(w), Ui.lp(Ui.MATCH, Ui.WRAP, t = 14)) }
-            if (cur.profile.keep.note.isNotEmpty()) side.addView(Ui.text(c, "Conservation : " + cur.profile.keep.note + ".", 16f, Ui.TEXT2).apply { setLineSpacing(0f, 1.2f) }, Ui.lp(t = 12))
+            if (cur.profile.keep.note.isNotEmpty()) side.addView(Ui.text(c, tr("Conservation : %s.", cur.profile.keep.note), 16f, Ui.TEXT2).apply { setLineSpacing(0f, 1.2f) }, Ui.lp(t = 12))
         }
         side.addView(Ui.spacer(c, weight = 1f), LinearLayout.LayoutParams(1, 0, 1f))
-        if (cur != null) side.addView(Ui.button(c, "Ouvrir la recette", Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 66) { open(cur) }, Ui.lp(Ui.MATCH, Ui.WRAP))
-        side.addView(Ui.button(c, if (idx + 1 >= ids.size) "Faite, terminer" else "Faite, suivante", Ui.Style.SECONDARY, Icon.Kind.CHECK, height = 58, textSize = 19f) { next() }, Ui.lp(Ui.MATCH, Ui.WRAP, t = 10))
-        side.addView(Ui.button(c, "Arrêter le batch", Ui.Style.GHOST, height = 50, textSize = 17f) {
-            a.confirm("Arrêter le batch ?", "Les plats déjà cuisinés restent faits. Tu pourras en relancer un autre.", "Arrêter", icon = Icon.Kind.STOP) { active = false; idx = 0; save(); refresh() }
+        if (cur != null) side.addView(Ui.button(c, tr("Ouvrir la recette"), Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 66) { open(cur) }, Ui.lp(Ui.MATCH, Ui.WRAP))
+        side.addView(Ui.button(c, if (idx + 1 >= ids.size) tr("Faite, terminer") else tr("Faite, suivante"), Ui.Style.SECONDARY, Icon.Kind.CHECK, height = 58, textSize = 19f) { next() }, Ui.lp(Ui.MATCH, Ui.WRAP, t = 10))
+        side.addView(Ui.button(c, tr("Arrêter le batch"), Ui.Style.GHOST, height = 50, textSize = 17f) {
+            a.confirm(tr("Arrêter le batch ?"), tr("Les plats déjà cuisinés restent faits. Tu pourras en relancer un autre."), tr("Arrêter"), icon = Icon.Kind.STOP) { active = false; idx = 0; save(); refresh() }
         }, Ui.lp(Ui.MATCH, Ui.WRAP, t = 8))
     }
 
@@ -163,7 +164,7 @@ class BatchScreen(a: MainActivity) : Screen(a) {
         if (idx >= ids.size) {
             active = false
             idx = 0
-            a.toast("Batch terminé : tout est prêt pour la semaine", Ui.OK)
+            a.toast(tr("Batch terminé : tout est prêt pour la semaine"), Ui.OK)
         }
         save()
         refresh()
@@ -181,7 +182,7 @@ class BatchScreen(a: MainActivity) : Screen(a) {
         row.addView(Parts.photo(c, a.app.recipes, it.recipe.title, it.recipe.image, 14f, Ui.u(90)), LinearLayout.LayoutParams(Ui.u(84), Ui.u(66)).apply { rightMargin = Ui.u(16) })
         val col = Ui.vertical(c)
         col.addView(Ui.ellipsize(Ui.text(c, it.recipe.title, 19f, if (done) Ui.TEXT3 else Ui.TEXT, Ui.MEDIUM)))
-        col.addView(Ui.ellipsize(Ui.text(c, Parts.minutes(it.profile.robotMin) + " au robot · " + it.profile.keep.text(), 16f, Ui.TEXT2)), Ui.lp(t = 5))
+        col.addView(Ui.ellipsize(Ui.text(c, tr("%s au robot · %s", Parts.minutes(it.profile.robotMin), it.profile.keep.text()), 16f, Ui.TEXT2)), Ui.lp(t = 5))
         row.addView(col, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
         if (done) row.addView(Icon(c, Icon.Kind.CHECK, Ui.OK), LinearLayout.LayoutParams(Ui.u(26), Ui.u(26)).apply { rightMargin = Ui.u(10) })
         row.isClickable = true

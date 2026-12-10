@@ -137,10 +137,10 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
         val here = a.current
         val n = a.app.sessions.all().size
         val text = when (WebControl.phase()) {
-            "", "done", "stopped" -> if (n == 0) "" else if (n == 1) "Reprendre" else "Reprendre ($n)"
-            "add", "hand" -> "À toi"
-            "paused" -> "En pause"
-            else -> "En cours"
+            "", "done", "stopped" -> if (n == 0) "" else if (n == 1) tr("Reprendre") else tr("Reprendre (%d)", n)
+            "add", "hand" -> tr("À toi")
+            "paused" -> tr("En pause")
+            else -> tr("En cours")
         }
         recipe.visibility = if (text.isEmpty() || here is RunScreen || here is CookScreen) View.GONE else View.VISIBLE
         Ui.chipText(recipe).text = text

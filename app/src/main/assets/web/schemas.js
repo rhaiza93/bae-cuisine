@@ -10,10 +10,13 @@
  * elles restent mais trois fois plus lentes et sans secousse : ce sont des explications, pas de la décoration. */
 (function () {
   "use strict";
+  const T = (k, ...a) => (window.I18n ? window.I18n.t(k, ...a) : k);
+  const L = (x) => (window.I18n ? window.I18n.tl(x) : x);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const clock = (sec) => Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
-  const dur = (sec) => !sec ? "" : sec < 60 ? sec + " s" : sec % 60 ? Math.floor(sec / 60) + " min " + (sec % 60) : sec / 60 + " min";
-  const kg = (g) => g >= 1000 ? String(Math.round(g / 10) / 100).replace(".", ",") + " kg" : g + " g";
+  const dur = (sec) => !sec ? "" : sec < 60 ? T("{0} s", sec) : sec % 60 ? T("{0} min {1}", Math.floor(sec / 60), sec % 60) : T("{0} min", sec / 60);
+  const dec = (s) => (window.I18n && window.I18n.lang() === "en" ? s : s.replace(".", ","));
+  const kg = (g) => g >= 1000 ? T("{0} kg", dec(String(Math.round(g / 10) / 100))) : T("{0} g", g);
 
   // palette DESIGN.md (+ teintes d'aliments)
   const C = { bg: "#0E0F10", text: "#F2EEE8", dim: "#A8A39B", accent: "#FF7A2F", copper: "#E0A070", heat: "#FF5A1F",
@@ -211,13 +214,13 @@
     return "";
   }
   const join = (...a) => a.filter(Boolean).join(" · ");
-  const sp = (o) => o.speed && o.speed !== "T" && o.speed !== "P" ? "vitesse " + o.speed : "";
+  const sp = (o) => o.speed && o.speed !== "T" && o.speed !== "P" ? T("vitesse {0}", o.speed) : "";
   const deg = (o) => o.temp ? o.temp + " °C" : "";
-  const revBadge = (o) => o.rev ? ["Sens inverse : remue sans couper", C.warn, "rev"] : null;
+  const revBadge = (o) => o.rev ? [T("Sens inverse : remue sans couper"), C.warn, "rev"] : null;
   // hacher / mixer : c'est la vitesse qui fait le résultat (morceaux ou purée) et la durée qui le dose → les deux en grand
-  const tv = (o) => join(dur(o.time), o.speed && o.speed !== "T" && o.speed !== "P" ? "V" + o.speed : "");
+  const tv = (o) => join(dur(o.time), o.speed && o.speed !== "T" && o.speed !== "P" ? T("V{0}", o.speed) : "");
   const spinOf = (s) => !s ? 0 : s >= 7 ? .07 : s >= 4 ? .14 : s >= 2 ? .5 : .9;   // demi-tour, en secondes
-  const labelsHtml = (l) => l && l.length ? '<span class="gl">' + l.slice(0, 4).map(esc).join(", ") + (l.length > 4 ? " et " + (l.length - 4) + (l.length > 5 ? " autres" : " autre") : "") + "</span>" : "";
+  const labelsHtml = (l) => l && l.length ? '<span class="gl">' + l.slice(0, 4).map((x) => esc(L(x))).join(", ") + (l.length > 4 ? T(l.length > 5 ? " et {0} autres" : " et {0} autre", l.length - 4) : "") + "</span>" : "";
 
   // quelle image 3D pour quelle étape (le texte à côté donne les vrais chiffres)
   const R3D = ["add", "chop", "blend", "turbo", "stir", "simmer", "warm", "saute", "knead", "whisk", "steam", "wash"];
@@ -230,7 +233,7 @@
   function sceneSvg(kind, info) {
     const i0 = info || {}, num = (v) => (Number.isFinite(+v) ? +v : 0);
     const o = Object.assign({}, i0, { temp: num(i0.temp), time: num(i0.time), oven: num(i0.oven), grams: num(i0.grams), pulses: num(i0.pulses),
-      speed: i0.speed === "T" || i0.speed === "P" ? i0.speed : num(i0.speed), rev: !!i0.rev, wait: i0.wait ? String(i0.wait).replace(/[^\dhmin ]/g, "") : "" });
+      speed: i0.speed === "T" || i0.speed === "P" ? i0.speed : num(i0.speed), rev: !!i0.rev, wait: i0.wait ? String(i0.wait).replace(/[^0-9a-zA-ZäöüßÄÖÜ. ]/g, "") : "" });
     const id = "s" + (++uid);
     let s = "", defs = heaterDefs(id), robotScene = true;
     const tScreen = () => ({ txt: o.time ? clock(o.time) : "", col: C.text });
@@ -244,64 +247,64 @@
           : [0, 1, 2].map((i) => `<g class="s-drop a${i + 1}"><path d="M${70 + i * 10} 14 l6 -2 l3 6 l-6 3 z" fill="${[C.food, C.green, C.red][i]}"/><circle cx="${78 + i * 8}" cy="${20 + (i % 2) * 4}" r="3.2" fill="${[C.green, C.red, C.food][i]}"/></g>`).join("");
         s = robot(id, { lid: "open", heat: o.temp > 0, inside: liquid(wet ? "#BFE3F2" : C.food, wet ? 84 : 100, wet ? .85 : .9) + (soap ? bubbles(96) : ""),
           screen: o.grams ? { txt: "+" + kg(o.grams), col: C.water } : hScreen() }) + fall +
-          panel({ title: "Ajouter", key: o.grams ? "+ " + kg(o.grams) : "Ouvre, verse", word: !o.grams, keyCol: o.grams ? C.water : null, keyIcon: o.grams ? "scale" : "",
-            sub: o.grams ? "la balance pèse pour toi" : "puis referme : il repart seul", extra: labelsHtml(l) });
+          panel({ title: T("Ajouter"), key: o.grams ? T("+ {0}", kg(o.grams)) : T("Ouvre, verse"), word: !o.grams, keyCol: o.grams ? C.water : null, keyIcon: o.grams ? "scale" : "",
+            sub: o.grams ? T("la balance pèse pour toi") : T("puis referme : il repart seul"), extra: labelsHtml(l) });
         break;
       }
       case "chop":
         s = robot(id, { spin: spinOf(o.speed), fast: o.speed >= 7, inside: pieces(C.green, "s-jit") + pieces(C.food, "s-jit", 5, -4, 5), heat: o.temp > 0, screen: tScreen() }) +
-          panel({ title: "Hacher", key: tv(o) || "Quelques s", word: !tv(o), keyIcon: "speed", sub: join(o.time ? "" : sp(o), "petits morceaux") });
+          panel({ title: T("Hacher"), key: tv(o) || T("Quelques s"), word: !tv(o), keyIcon: "speed", sub: join(o.time ? "" : sp(o), T("petits morceaux")) });
         break;
       case "blend":
         s = robot(id, { spin: spinOf(o.speed), fast: o.speed >= 7, heat: o.temp > 0, inside: liquid(C.food, 76), screen: tScreen(), top: capSteam(o.temp) }) +
-          panel({ title: "Mixer", key: tv(o), keyIcon: "speed", sub: join(o.time ? "" : sp(o), deg(o), "bien lisse") });
+          panel({ title: T("Mixer"), key: tv(o), keyIcon: "speed", sub: join(o.time ? "" : sp(o), deg(o), T("bien lisse")) });
         break;
       case "stir":
         s = robot(id, { spin: spinOf(o.speed) || .9, rev: o.rev, heat: o.temp > 0, inside: liquid(C.food, 86) + pieces(C.red, "", 0, 0, 5), screen: tScreen() }) +
-          panel({ title: o.rev ? "Remuer" : "Mélanger", key: dur(o.time), keyIcon: "time", sub: join(sp(o), deg(o)), badges: [revBadge(o)] });
+          panel({ title: o.rev ? T("Remuer") : T("Mélanger"), key: dur(o.time), keyIcon: "time", sub: join(sp(o), deg(o)), badges: [revBadge(o)] });
         break;
       case "whisk": {
         const over = o.speed > 4;
         s = robot(id, { spin: .5, tool: "whisk", heat: o.temp > 0, inside: liquid("#F4ECDC", 70) + bubbles(90, [62, 98]), screen: tScreen(), top: capSteam(o.temp) }) +
-          panel({ title: "Fouetter", key: dur(o.time), keyIcon: "time", sub: join(sp(o), deg(o), "fouet papillon sur la lame"),
-            badges: [[over ? "Trop vite : fouet à vitesse 4 maximum" : "Fouet : vitesse 4 maximum", over ? C.danger : C.dim, over ? "warn" : "speed"]] });
+          panel({ title: T("Fouetter"), key: dur(o.time), keyIcon: "time", sub: join(sp(o), deg(o), T("fouet papillon sur la lame")),
+            badges: [[over ? T("Trop vite : fouet à vitesse 4 maximum") : T("Fouet : vitesse 4 maximum"), over ? C.danger : C.dim, over ? "warn" : "speed"]] });
         break;
       }
       case "simmer": case "warm": {
         const warm = kind === "warm" || o.temp < 60;
         s = robot(id, { spin: spinOf(o.speed) || .9, rev: o.rev, heat: true, inside: liquid(warm ? "#EBD8B4" : "#D9813F", 78) + (o.temp >= 90 ? bubbles(102) : ""),
           screen: hScreen(), top: capSteam(o.temp) }) +
-          panel({ title: kind === "warm" ? "Tiédir" : o.temp >= 95 ? "Mijoter" : "Chauffer", key: deg(o) || "Chaud", keyCol: C.accent, keyIcon: "temp",
-            sub: join(dur(o.time), sp(o), o.temp >= 95 ? "ça bout doucement" : ""), badges: [revBadge(o)] });
+          panel({ title: kind === "warm" ? T("Tiédir") : o.temp >= 95 ? T("Mijoter") : T("Chauffer"), key: deg(o) || T("Chaud"), keyCol: C.accent, keyIcon: "temp",
+            sub: join(dur(o.time), sp(o), o.temp >= 95 ? T("ça bout doucement") : ""), badges: [revBadge(o)] });
         break;
       }
       case "saute": {
         const tt = o.temp || 120;
         s = robot(id, { spin: spinOf(o.speed) || .9, rev: o.rev, heat: true, inside: `<path d="M40 100 H120 V112 H40 Z" fill="#7A4220"/>` + pieces("#D9954A", "s-jit", 0, 6),
           screen: { txt: tt + "°", col: C.accent }, top: steam([78, 86], 30) }) +
-          panel({ title: o.speed ? "Faire revenir" : "Rissoler", key: tt + " °C", keyCol: C.accent, keyIcon: "temp", sub: join(dur(o.time), "dore sans brûler"), badges: [revBadge(o)] });
+          panel({ title: o.speed ? T("Faire revenir") : T("Rissoler"), key: tt + " °C", keyCol: C.accent, keyIcon: "temp", sub: join(dur(o.time), T("dore sans brûler")), badges: [revBadge(o)] });
         break;
       }
       case "steam":
         s = robot(id, { heat: true, lid: "varoma", inside: liquid(C.water, 70, .8) + bubbles(100), screen: tScreen() }) +
-          panel({ title: "Vapeur", color: C.water, key: dur(o.time) || "Vapeur", keyIcon: "time", sub: "100 °C · Varoma posé sur le couvercle", badges: [["Eau dans le bol (500 ml min.)", C.water, "drop"]] });
+          panel({ title: T("Vapeur"), color: C.water, key: dur(o.time) || T("Vapeur"), keyIcon: "time", sub: T("100 °C · Varoma posé sur le couvercle"), badges: [[T("Eau dans le bol (500 ml min.)"), C.water, "drop"]] });
         break;
       case "knead":
-        s = robot(id, { spin: .7, alt: true, inside: `<ellipse class="s-squish" cx="80" cy="92" rx="22" ry="10" fill="${C.dough}"/><ellipse cx="74" cy="88" rx="7" ry="2.4" fill="#F6E6C4"/>`, screen: { txt: "Pétrir", col: C.text } }) +
-          panel({ title: "Pétrir", key: dur(o.time) || "2 min", keyIcon: "time", sub: "la lame alterne les deux sens", badges: [["2 min maximum", C.dim, "time"]] });
+        s = robot(id, { spin: .7, alt: true, inside: `<ellipse class="s-squish" cx="80" cy="92" rx="22" ry="10" fill="${C.dough}"/><ellipse cx="74" cy="88" rx="7" ry="2.4" fill="#F6E6C4"/>`, screen: { txt: T("Pétrir"), col: C.text } }) +
+          panel({ title: T("Pétrir"), key: dur(o.time) || T("2 min"), keyIcon: "time", sub: T("la lame alterne les deux sens"), badges: [[T("2 min maximum"), C.dim, "time"]] });
         break;
       case "turbo":
-        s = robot(id, { spin: .05, fast: true, inside: pieces(C.green, "s-jit") + `<ellipse cx="80" cy="97" rx="22" ry="4" fill="#E3E7EA" opacity=".35"/>`, screen: { txt: "Turbo", col: C.text },
+        s = robot(id, { spin: .05, fast: true, inside: pieces(C.green, "s-jit") + `<ellipse cx="80" cy="97" rx="22" ry="4" fill="#E3E7EA" opacity=".35"/>`, screen: { txt: T("Turbo"), col: C.text },
           top: `<g transform="translate(130 16)"><circle r="11" fill="#13232B"/><path d="M0 -7 V7 M-6 -3.5 L6 3.5 M-6 3.5 L6 -3.5" stroke="${C.water}" stroke-width="1.8" stroke-linecap="round"/></g>` }) +
-          panel({ title: "Turbo", key: o.pulses ? o.pulses + " × 1 s" : "1 s", keyIcon: "speed", sub: "par coup, lame à fond", badges: [["À froid : moins de 60 °C", C.water, "cold"]] });
+          panel({ title: T("Turbo"), key: o.pulses ? T("{0} × 1 s", o.pulses) : T("1 s"), keyIcon: "speed", sub: T("par coup, lame à fond"), badges: [[T("À froid : moins de 60 °C"), C.water, "cold"]] });
         break;
       // ---- nettoyage du robot
       case "wash":   // programme dans le bol FERMÉ : eau tiède + goutte de liquide vaisselle, la lame tourne
         s = robot(id, { spin: spinOf(o.speed) || .5, heat: o.temp > 0, inside: liquid("#BFE3F2", 74, .85) +
             `<path d="M44 74 q6 -6 12 0 q6 -6 12 0 q6 -6 12 0 q6 -6 12 0 q6 -6 12 0 q6 -6 12 0 v4 H44Z" fill="#FFF" opacity=".75"/>` + bubbles(98, [58, 70, 90, 102]) +
             `<path d="M100 84 c2.4 3 4 5 4 6.8 a4 4 0 0 1 -8 0 c0 -1.8 1.6 -3.8 4 -6.8z" fill="${C.soap}"/>`, screen: tScreen() }) +
-          panel({ title: "Prélavage", color: C.water, key: dur(o.time) || "1 min", keyIcon: "time", sub: join(deg(o), sp(o)),
-            badges: [["Bol fermé : eau + 2 gouttes de liquide vaisselle", C.water, "drop"]] });
+          panel({ title: T("Prélavage"), color: C.water, key: dur(o.time) || T("1 min"), keyIcon: "time", sub: join(deg(o), sp(o)),
+            badges: [[T("Bol fermé : eau + 2 gouttes de liquide vaisselle"), C.water, "drop"]] });
         break;
       case "blade": case "rinse": {   // à l'évier : bol inox démonté, ou bloc lames tenu par le haut
         robotScene = false;
@@ -316,7 +319,7 @@
           <path d="M112 68 C128 68 128 74 127 86 C126 98 121 100 109 100" fill="none" stroke="#ECEAE5" stroke-width="6" stroke-linecap="round"/></g>`;
         if (part === "vider") {
           s = sink + steelBowl("rotate(-38 86 90)") + `<path class="s-fall" d="M56 66 Q48 90 50 128" fill="none" stroke="${C.water}" stroke-width="5" stroke-linecap="round" opacity=".75"/>` +
-            panel({ title: "Vider le bol", color: C.water, key: "Débranché", word: true, keyIcon: "plug", sub: "sors le bol par sa poignée, vide l'eau dans l'évier" });
+            panel({ title: T("Vider le bol"), color: C.water, key: T("Débranché"), word: true, keyIcon: "plug", sub: T("sors le bol par sa poignée, vide l'eau dans l'évier") });
         } else if (part === "lame") {
           s = sink + water(34) +
             `<g transform="translate(84 98) scale(1.5)"><rect x="-5" y="2" width="10" height="13" rx="2" fill="#5B5F64"/><rect x="-11" y="12" width="22" height="6" rx="2.5" fill="#3B3F44"/><path d="M-11 15 H11" stroke="#9AA1A8" stroke-width="1"/>
@@ -326,12 +329,12 @@
             <rect x="66" y="22" width="34" height="18" rx="4" fill="#3A5A7A"/>
             <path d="M40 54 l9 15 h-18 z" fill="${C.danger}"/><path d="M40 59 v5 M40 66.6 v.6" stroke="#FFF" stroke-width="1.8" stroke-linecap="round"/>
             <g class="s-roll" style="--d:1.4s"><path d="M22 128 L50 108" stroke="#6B4A2E" stroke-width="4" stroke-linecap="round"/><rect x="46" y="100" width="16" height="9" rx="3" fill="#4E9A5E" transform="rotate(-36 54 104)"/></g>` +
-            panel({ title: "Bloc lames", color: C.water, key: "Par le haut", word: true, keyCol: C.warn, keyIcon: "hand", sub: "brosse sous l'eau chaude, doigts loin des lames",
-              badges: [[o.warn || "Lames très coupantes", C.danger, "warn"]] });
+            panel({ title: T("Bloc lames"), color: C.water, key: T("Par le haut"), word: true, keyCol: C.warn, keyIcon: "hand", sub: T("brosse sous l'eau chaude, doigts loin des lames"),
+              badges: [[o.warn ? T(o.warn) : T("Lames très coupantes"), C.danger, "warn"]] });
         } else {
           s = sink + water(46) + steelBowl("translate(-10 26) rotate(-14 86 90)") + sponge +
-            panel({ title: "Laver les pièces", color: C.water, key: "Eau chaude", word: true, keyCol: C.water, keyIcon: "drop", sub: "éponge douce, jamais de grattoir",
-              badges: [["Bol, lame, couvercle, gobelet, fouet, Varoma", C.dim, ""]] });
+            panel({ title: T("Laver les pièces"), color: C.water, key: T("Eau chaude"), word: true, keyCol: C.water, keyIcon: "drop", sub: T("éponge douce, jamais de grattoir"),
+              badges: [[T("Bol, lame, couvercle, gobelet, fouet, Varoma"), C.dim, ""]] });
         }
         break;
       }
@@ -344,8 +347,8 @@
           <path d="M126 70 l10 10 M136 70 l-10 10" stroke="${C.danger}" stroke-width="2.2" stroke-linecap="round"/>
           <g class="s-roll" style="--d:1.8s"><path d="M34 112 q16 -6 32 0 l2 11 q-17 5 -34 0 z" fill="#3FA7C9"/><path d="M38 116 q13 -3 26 0 M37 120 q14 -3 28 0" stroke="#9AD8EE" stroke-width="1" fill="none"/></g>
           <g transform="translate(24 26)"><circle r="13" fill="#2A1416"/><path d="M0 -8 c3 4 5 6.4 5 8.6 a5 5 0 0 1 -10 0 c0 -2.2 2 -4.6 5 -8.6z" fill="${C.water}"/><path d="M-9 9 L9 -9" stroke="${C.danger}" stroke-width="2.6" stroke-linecap="round"/></g>` +
-          panel({ title: "Essuyer le socle", color: C.water, key: "Chiffon humide", word: true, keyIcon: "hand", sub: "robot débranché, écran compris",
-            badges: [["Jamais sous l'eau ni au lave-vaisselle", C.danger, "warn"]] });
+          panel({ title: T("Essuyer le socle"), color: C.water, key: T("Chiffon humide"), word: true, keyIcon: "hand", sub: T("robot débranché, écran compris"),
+            badges: [[T("Jamais sous l'eau ni au lave-vaisselle"), C.danger, "warn"]] });
         break;
       // ---- hors du robot
       case "oven": {
@@ -359,8 +362,8 @@
           <rect class="s-glow" x="26" y="68" width="108" height="84" rx="4" fill="${C.heat}" opacity=".2"/>
           <path d="M30 132 H130" stroke="#5B5F64" stroke-width="1.6"/><path d="M46 132 H114 L109 142 H51 Z" fill="#6A4430"/><path d="M50 132 Q80 110 110 132 Z" fill="${C.food}"/>
           <path d="M40 80 L60 70" stroke="#FFF" stroke-opacity=".06" stroke-width="10"/>` +
-          panel({ title: "Au four", key: o.oven ? o.oven + " °C" : "Four chaud", word: !o.oven, keyCol: C.accent, keyIcon: "temp", sub: "four préchauffé",
-            badges: [o.wait ? ["Lance un minuteur de " + o.wait, C.dim, "time"] : null] });
+          panel({ title: T("Au four"), key: o.oven ? o.oven + " °C" : T("Four chaud"), word: !o.oven, keyCol: C.accent, keyIcon: "temp", sub: T("four préchauffé"),
+            badges: [o.wait ? [T("Lance un minuteur de {0}", o.wait), C.dim, "time"] : null] });
         break;
       }
       case "pan":
@@ -370,54 +373,54 @@
           <path d="M22 122 H122 L116 142 Q114 147 106 147 H38 Q30 147 28 142 Z" fill="#2E3034"/><ellipse cx="72" cy="122" rx="50" ry="8" fill="#43464B"/>
           <ellipse cx="72" cy="122" rx="40" ry="5.5" fill="${C.food}"/><circle cx="58" cy="121" r="3" fill="${C.green}"/><circle cx="84" cy="122" r="3" fill="${C.red}"/>
           <path d="M121 125 L156 112" stroke="#1A1B1D" stroke-width="7" stroke-linecap="round"/>` + steam([56, 72, 88], 112) +
-          panel({ title: "À la poêle", key: "Feu moyen", word: true, keyIcon: "temp", keyCol: C.accent, sub: join(o.wait, "hors du robot") });
+          panel({ title: T("À la poêle"), key: T("Feu moyen"), word: true, keyIcon: "temp", keyCol: C.accent, sub: join(o.wait, T("hors du robot")) });
         break;
       case "fridge":
         robotScene = false;
         s = shadow(80, 46) + `<rect x="38" y="4" width="84" height="162" rx="8" fill="#E2E0DB"/><rect x="38" y="4" width="10" height="162" rx="5" fill="#C9C6C0"/>
           <path d="M38 62 H122" stroke="#A9A6A0" stroke-width="1.6"/><rect x="110" y="20" width="5" height="30" rx="2" fill="#9C9993"/><rect x="110" y="74" width="5" height="44" rx="2" fill="#9C9993"/>` +
           [26, 136, 30, 132].map((x, i) => `<g transform="translate(${x} ${30 + (i % 2) * 36})"><g class="s-drift a${i % 3 + 1}"><path d="M0 -6 V6 M-5.2 -3 L5.2 3 M-5.2 3 L5.2 -3" stroke="${C.water}" stroke-width="1.6" stroke-linecap="round"/></g></g>`).join("") +
-          panel({ title: "Au frais", color: C.water, key: o.wait || "4 °C", keyCol: C.water, keyIcon: o.wait ? "time" : "cold", sub: "au réfrigérateur" });
+          panel({ title: T("Au frais"), color: C.water, key: o.wait || "4 °C", keyCol: C.water, keyIcon: o.wait ? "time" : "cold", sub: T("au réfrigérateur") });
         break;
       case "wait":
         robotScene = false;
         s = `<circle cx="80" cy="92" r="54" fill="#1F2225" stroke="#3A3F45" stroke-width="3"/>
           <path d="${Array.from({ length: 12 }, (_, i) => { const a = i * Math.PI / 6, r1 = i % 3 ? 47 : 43; return "M" + (80 + 51 * Math.sin(a)).toFixed(1) + " " + (92 - 51 * Math.cos(a)).toFixed(1) + " L" + (80 + r1 * Math.sin(a)).toFixed(1) + " " + (92 - r1 * Math.cos(a)).toFixed(1); }).join(" ")}" stroke="${C.dim}" stroke-width="2"/>
           <g class="s-sweep"><path d="M80 92 V46" stroke="${C.accent}" stroke-width="2.6" stroke-linecap="round"/><path d="M80 92 V138" stroke="none"/></g><circle cx="80" cy="92" r="4" fill="${C.accent}"/>` +
-          panel({ title: "Repos", key: o.wait || "Patiente", word: !o.wait, keyIcon: "time", sub: o.wait ? "lance un minuteur" : "le temps indiqué" });
+          panel({ title: T("Repos"), key: o.wait || T("Patiente"), word: !o.wait, keyIcon: "time", sub: o.wait ? T("lance un minuteur") : T("le temps indiqué") });
         break;
       case "serve":
         robotScene = false;
         s = shadow(80, 72) + `<ellipse cx="80" cy="140" rx="70" ry="18" fill="#E9E7E2"/><ellipse cx="80" cy="136" rx="50" ry="12" fill="#F6F5F2"/><ellipse cx="80" cy="133" rx="36" ry="8.5" fill="${C.food}"/>
           <circle cx="68" cy="130" r="3.5" fill="${C.green}"/><circle cx="90" cy="133" r="3" fill="${C.green}"/><circle cx="80" cy="128" r="2.6" fill="${C.red}"/>
           <path d="M150 112 V160 M146 112 V124 Q150 128 154 124 V112" stroke="#C9CED3" stroke-width="2.4" fill="none" stroke-linecap="round"/>` +
-          panel({ title: "Servir", color: C.ok, key: "À table !", word: true, sub: "goûte et ajuste le sel" });
+          panel({ title: T("Servir"), color: C.ok, key: T("À table !"), word: true, sub: T("goûte et ajuste le sel") });
         break;
       case "knife":
         robotScene = false;
         s = shadow(80, 72) + `<rect x="8" y="140" width="144" height="16" rx="4" fill="#8A5A34"/><rect x="8" y="140" width="144" height="4" rx="2" fill="#A87244"/>
           <g class="s-knife"><path d="M40 136 L116 104 L122 112 L48 140 Z" fill="#DADDE0"/><path d="M40 136 L116 104" stroke="#FFF" stroke-opacity=".6"/><path d="M118 104 L148 92" stroke="#1A1B1D" stroke-width="7" stroke-linecap="round"/></g>` +
           [58, 72, 86, 100].map((x) => `<rect x="${x}" y="131" width="11" height="9" rx="2" fill="${C.green}"/>`).join("") +
-          panel({ title: "Préparer", color: C.dim, key: "Couper", word: true, keyIcon: "hand", sub: "planche et couteau, doigts repliés", extra: labelsHtml(o.labels) });
+          panel({ title: T("Préparer"), color: C.dim, key: T("Couper"), word: true, keyIcon: "hand", sub: T("planche et couteau, doigts repliés"), extra: labelsHtml(o.labels) });
         break;
       case "shape":
         robotScene = false;
         s = shadow(80, 72) + `<rect x="4" y="146" width="152" height="12" rx="3" fill="#8A5A34"/><ellipse cx="80" cy="142" rx="60" ry="6" fill="${C.dough}"/>
           <g class="s-roll"><rect x="30" y="122" width="100" height="16" rx="8" fill="#B07A48"/><rect x="12" y="126" width="20" height="8" rx="4" fill="#8A5A34"/><rect x="128" y="126" width="20" height="8" rx="4" fill="#8A5A34"/></g>` +
-          panel({ title: "Façonner", color: C.dim, key: "À la main", word: true, keyIcon: "hand", sub: "étaler, rouler, former" });
+          panel({ title: T("Façonner"), color: C.dim, key: T("À la main"), word: true, keyIcon: "hand", sub: T("étaler, rouler, former") });
         break;
       default:
         robotScene = false;
         if (o.part === "remonter") {   // remettre le bloc lames et le verrouiller
           s = shadow(80, 50) + `<path d="M36 70 H124 L118 150 H42 Z" fill="url(#${id}steel)"/><ellipse cx="80" cy="150" rx="38" ry="6" fill="#3A3D41"/>
             <rect x="74" y="140" width="12" height="18" rx="2" fill="#5B5F64"/><path d="M58 164 a22 8 0 0 0 44 0" fill="none" stroke="${C.ok}" stroke-width="2.4" stroke-linecap="round"/><path d="M102 164 l-5 -4 M102 164 l-6 2" stroke="${C.ok}" stroke-width="2.4" stroke-linecap="round"/>` +
-            panel({ title: "Remonter", color: C.ok, key: "Verrouillé", word: true, keyCol: C.ok, sub: "sans le bloc lames, le robot refuse de démarrer" });
+            panel({ title: T("Remonter"), color: C.ok, key: T("Verrouillé"), word: true, keyCol: C.ok, sub: T("sans le bloc lames, le robot refuse de démarrer") });
           break;
         }
         s = shadow(80, 62) + `<g class="s-roll" style="--d:3s"><path d="M96 60 L74 132" stroke="#B07A48" stroke-width="5" stroke-linecap="round"/><ellipse cx="72" cy="136" rx="7" ry="4.5" fill="#B07A48" transform="rotate(-18 72 136)"/></g>
           <path d="M20 122 H140 Q134 164 80 164 Q26 164 20 122 Z" fill="#DAD8D3"/><path d="M20 122 H140" stroke="#F4F2EE" stroke-width="3" stroke-linecap="round"/>
           <ellipse cx="80" cy="125" rx="56" ry="5" fill="${C.food}" opacity=".85"/>` +
-          panel({ title: "À toi", color: C.dim, key: "À la main", word: true, keyIcon: "hand", sub: "suis le texte de l'étape" });
+          panel({ title: T("À toi"), color: C.dim, key: T("À la main"), word: true, keyIcon: "hand", sub: T("suis le texte de l'étape") });
     }
     // étapes au robot : rendu 3D réaliste du Monsieur Cuisine (Toque-outils/rendu3d) à la place du dessin
     const r3 = robotScene ? render3d(kind, o) : "";

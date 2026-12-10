@@ -36,15 +36,16 @@
     return { sweet, hot, dry, fish, meat, odor, coldStart, robotMin, offMin, stops: r.stops || 0, keep: keepOf(r, tt, t, sweet, fish, meat) };
   }
 
+  const T = (k, ...a) => (window.I18n ? window.I18n.t(k, ...a) : k);
   /** Conservation : plat refroidi en moins de 2 h, en boîte fermée, réfrigérateur à 4 °C (fridge/freezer en jours/mois). */
   function keepOf(r, tt, t, sweet, fish, meat) {
-    if (fish) return { fridge: 2, freezer: 2, note: "poisson : 2 jours maximum au frais" };
-    if (RICE.test(tt) || (RICE.test(t) && r.plat === "Plats")) return { fridge: 1, freezer: 1, note: "riz : refroidir en moins d'1 h, à manger le lendemain" };
-    if (CREAM.test(tt)) return { fridge: 2, freezer: 0, note: "à base d'œufs ou de crème : ne se congèle pas" };
-    if (DOUGH.test(tt)) return { fridge: 2, freezer: 2, note: "pâte filmée au contact" };
-    if (r.plat === "Sauces et bases") return { fridge: 4, freezer: 3, note: "en bocal fermé, ou en portions au congélateur" };
-    if (r.plat === "Soupes") return { fridge: 3, freezer: 3, note: "se congèle très bien en portions" };
-    if (r.plat === "Pains") return { fridge: 0, freezer: 2, note: "2 jours à température ambiante, sinon congeler en tranches" };
+    if (fish) return { fridge: 2, freezer: 2, note: T("poisson : 2 jours maximum au frais") };
+    if (RICE.test(tt) || (RICE.test(t) && r.plat === "Plats")) return { fridge: 1, freezer: 1, note: T("riz : refroidir en moins d'1 h, à manger le lendemain") };
+    if (CREAM.test(tt)) return { fridge: 2, freezer: 0, note: T("à base d'œufs ou de crème : ne se congèle pas") };
+    if (DOUGH.test(tt)) return { fridge: 2, freezer: 2, note: T("pâte filmée au contact") };
+    if (r.plat === "Sauces et bases") return { fridge: 4, freezer: 3, note: T("en bocal fermé, ou en portions au congélateur") };
+    if (r.plat === "Soupes") return { fridge: 3, freezer: 3, note: T("se congèle très bien en portions") };
+    if (r.plat === "Pains") return { fridge: 0, freezer: 2, note: T("2 jours à température ambiante, sinon congeler en tranches") };
     if (sweet) return { fridge: 3, freezer: 2, note: "" };
     if (meat) return { fridge: 3, freezer: 3, note: "" };
     return { fridge: 3, freezer: 3, note: "" };
@@ -55,18 +56,19 @@
 
   /** Ordre : groupe, puis le plus de temps hors robot d'abord (le four tourne pendant la recette suivante). */
   function order(fulls) {
+    const loc = window.I18n ? window.I18n.locale() : "fr-FR";
     return fulls.map((r) => ({ r, p: profile(r) }))
-      .sort((a, b) => group(a.p) - group(b.p) || b.p.offMin - a.p.offMin || a.r.title.localeCompare(b.r.title, "fr"));
+      .sort((a, b) => group(a.p) - group(b.p) || b.p.offMin - a.p.offMin || a.r.title.localeCompare(b.r.title, loc));
   }
 
   /** Que faire du bol entre deux recettes. level : 0 essuyer, 1 rincer, 2 laver. */
   function between(a, b, nextTitle) {
     if ((a.fish && !b.fish) || (a.odor && !b.odor) || (a.meat && b.sweet))
-      return { level: 2, text: "Lave le bol, la lame et le couvercle à l'eau chaude savonneuse (ou programme Nettoyage), sinon le goût passe dans « " + nextTitle + " »." };
-    if (a.hot && b.coldStart) return { level: 1, text: "Rince le bol à l'eau froide : il doit être froid pour hacher sans chauffer." };
-    if (a.dry && !a.hot) return { level: 0, text: "Un coup d'essuie-tout dans le bol suffit." };
-    if (a.sweet && !b.sweet) return { level: 1, text: "Rince le bol et la lame à l'eau chaude." };
-    return { level: 1, text: "Rince rapidement le bol à l'eau chaude." };
+      return { level: 2, text: T("Lave le bol, la lame et le couvercle à l'eau chaude savonneuse (ou programme Nettoyage), sinon le goût passe dans « {0} ».", nextTitle) };
+    if (a.hot && b.coldStart) return { level: 1, text: T("Rince le bol à l'eau froide : il doit être froid pour hacher sans chauffer.") };
+    if (a.dry && !a.hot) return { level: 0, text: T("Un coup d'essuie-tout dans le bol suffit.") };
+    if (a.sweet && !b.sweet) return { level: 1, text: T("Rince le bol et la lame à l'eau chaude.") };
+    return { level: 1, text: T("Rince rapidement le bol à l'eau chaude.") };
   }
 
   /** Plan complet : ordre, consigne avant chaque recette, durées. */
@@ -82,7 +84,7 @@
   /** Date limite lisible (« mer. 26 ») à partir d'aujourd'hui. */
   function until(days, from) {
     const d = new Date(from || Date.now()); d.setDate(d.getDate() + days);
-    return d.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric" });
+    return d.toLocaleDateString(window.I18n ? window.I18n.locale() : "fr-FR", { weekday: "short", day: "numeric" });
   }
 
   /** Recette qui se prête au batch cooking : se garde, pas trop longue, pas trop d'arrêts. */

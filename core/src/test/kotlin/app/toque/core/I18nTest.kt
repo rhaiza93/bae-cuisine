@@ -98,13 +98,14 @@ class I18nTest {
         assertTrue("trop peu de textes trouvés (${keys.size})", keys.size > 300)
         val files = languageFiles()
         assertTrue("lang/en.json manquant", files.any { it.code == "en" })
+        assertTrue("lang/de.json manquant", files.any { it.code == "de" })
         for (l in files) {
             val unknown = l.texts.keys.filter { it !in keys }
             assertEquals("${l.code}.json : textes inconnus dans le code :\n" + unknown.joinToString("\n"), 0, unknown.size)
             val bad = l.texts.filter { (fr, t) -> params(fr) != params(t) }
             assertEquals("${l.code}.json : paramètres différents :\n" + bad.entries.joinToString("\n"), 0, bad.size)
             val missing = keys.keys.filter { it !in l.texts }
-            if (l.code == "en") assertEquals("en.json : textes sans traduction :\n" + missing.joinToString("\n"), 0, missing.size)
+            if (l.code == "en" || l.code == "de") assertEquals("${l.code}.json : textes sans traduction :\n" + missing.joinToString("\n"), 0, missing.size)
             else if (missing.isNotEmpty()) println("${l.code}.json : ${missing.size} texte(s) restent en français")
         }
     }
@@ -124,6 +125,12 @@ class I18nTest {
         I18n.select("fr")
         val french = labels()
         assertEquals(french.map { en.texts[it] }, english)
+        val de = I18n.find("de")!!
+        assertEquals("Deutsch", de.name)
+        I18n.select("de")
+        assertEquals("Einstellungen", tr("Réglages"))
+        assertEquals(french.map { de.texts[it] }, labels())
+        I18n.select("fr")
         assertEquals("Réglages", tr("Réglages"))
         assertEquals("Pétrir", JobKind.KNEAD.label)
     }

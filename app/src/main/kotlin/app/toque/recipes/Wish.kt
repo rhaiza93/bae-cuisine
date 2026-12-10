@@ -1,6 +1,7 @@
 package app.toque.recipes
 
 import app.toque.core.cook.Norm
+import app.toque.core.i18n.tr
 import app.toque.core.json.Json
 import app.toque.core.json.list
 import app.toque.core.json.obj
@@ -112,7 +113,7 @@ class Wish(json: String) {
         for ((i, m) in moods.withIndex()) {
             if (!m.first.containsMatchIn(t)) continue
             mood += i
-            understood += m.second
+            understood += tr(m.second)
             t = m.first.replaceFirst(t, " ")
             if (m.second.startsWith("très rapide")) t = QUICK.replaceFirst(t, " ")
         }
@@ -128,7 +129,7 @@ class Wish(json: String) {
             if (w.length <= 1 || w in stop || w.all { it.isDigit() }) continue
             val s = singular(w)
             val c = cuisines[w] ?: cuisines[s]
-            if (c != null) { cui += c; understood += "cuisine $w"; continue }
+            if (c != null) { cui += c; understood += tr("cuisine %s", w); continue }
             val p = plats[w] ?: plats[s]
             if (p != null) { pla += p; understood += w; continue }
             val known = syn[w]
@@ -136,9 +137,9 @@ class Wish(json: String) {
             val f = fix(s)
             ings += Ing(f, syn[f] ?: syn[s] ?: listOf(f), if (f != s) w else null)
         }
-        if (maxMin > 0) understood += "≤ " + if (maxMin >= 60 && maxMin % 60 == 0) "${maxMin / 60} h" else "$maxMin min"
-        if (people > 0) understood += "pour $people"
-        for (e in no) understood += "sans $e"
+        if (maxMin > 0) understood += "≤ " + if (maxMin >= 60 && maxMin % 60 == 0) tr("%d h", maxMin / 60) else tr("%d min", maxMin)
+        if (people > 0) understood += tr("pour %d", people)
+        for (e in no) understood += tr("sans %s", e)
         return Parsed(ings, no, mood, cui, pla, maxMin, people, understood)
     }
 

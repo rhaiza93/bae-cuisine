@@ -4,6 +4,7 @@ import android.content.Context
 import app.toque.core.cook.CookStep
 import app.toque.core.cook.Norm
 import app.toque.core.cook.Stop
+import app.toque.core.i18n.tr
 import app.toque.core.json.Json
 import app.toque.core.machine.Accessory
 import app.toque.core.recipes.StepMachine
@@ -123,28 +124,28 @@ object Scenes {
     class Scene(val image: String?, val verb: String, val key: String, val note: String)
 
     fun of(m: StepMachine?, stop: String = "", weigh: Int = 0): Scene {
-        if (m == null) return if (stop == Stop.ADD) Scene("add", "Ajouter", if (weigh > 0) "$weigh g" else "Dans le bol", "ouvre, verse, referme")
-        else Scene(null, "À toi", "À la main", "suis le texte de l'étape")
+        if (m == null) return if (stop == Stop.ADD) Scene("add", tr("Ajouter"), if (weigh > 0) tr("%d g", weigh) else tr("Dans le bol"), tr("ouvre, verse, referme"))
+        else Scene(null, tr("À toi"), tr("À la main"), tr("suis le texte de l'étape"))
         val t = Ui.duration(m.seconds)
-        val rev = if (m.reverse) "lame à l'envers : remue sans couper" else ""
+        val rev = if (m.reverse) tr("lame à l'envers : remue sans couper") else ""
         return when (m.program) {
-            StepProgram.TURBO -> Scene("turbo", "Turbo", "${maxOf(1, m.pulses)} coup" + if (m.pulses > 1) "s" else "", "très court, lame à fond")
-            StepProgram.KNEAD -> Scene("knead", "Pétrir", t, "dans les deux sens")
-            StepProgram.STEAM -> Scene("steam", "Vapeur", t, "cuve vapeur sur le bol")
-            StepProgram.TOAST -> Scene("saute", "Dorer", t, "130 °C")
+            StepProgram.TURBO -> Scene("turbo", tr("Turbo"), if (m.pulses > 1) tr("%d coups", maxOf(1, m.pulses)) else tr("1 coup"), tr("très court, lame à fond"))
+            StepProgram.KNEAD -> Scene("knead", tr("Pétrir"), t, tr("dans les deux sens"))
+            StepProgram.STEAM -> Scene("steam", tr("Vapeur"), t, tr("cuve vapeur sur le bol"))
+            StepProgram.TOAST -> Scene("saute", tr("Dorer"), t, "130 °C")
             StepProgram.MANUAL -> {
                 val s = m.speed
                 val c = m.tempC
-                val sub = listOf(t, "vitesse $s", rev).filter { it.isNotEmpty() }.joinToString(" · ")
+                val sub = listOf(t, tr("vitesse %d", s), rev).filter { it.isNotEmpty() }.joinToString(" · ")
                 when {
-                    m.accessory == Accessory.WHISK -> Scene("whisk", "Fouetter", if (c > 0) "$c °C" else t, "fouet · $sub")
-                    c >= 115 -> Scene("saute", "Faire revenir", "$c °C", sub)
-                    c in 1..45 -> Scene("warm", "Tiédir", "$c °C", sub)
-                    c > 0 && s >= 4 -> Scene("blend", "Mixer chaud", "$c °C", sub)
-                    c > 0 -> Scene(if (c < 60) "warm" else "simmer", if (c >= 95) "Mijoter" else "Chauffer", "$c °C", sub)
-                    m.reverse || s <= 3 -> Scene(if (m.reverse) "stir" else "chop", "Mélanger", t, sub)
-                    s <= 6 -> Scene("chop", if (m.seconds <= 15) "Hacher" else "Mixer", t, sub)
-                    else -> Scene("blend", if (m.seconds <= 15) "Hacher fin" else "Mixer lisse", t, sub)
+                    m.accessory == Accessory.WHISK -> Scene("whisk", tr("Fouetter"), if (c > 0) "$c °C" else t, tr("fouet · %s", sub))
+                    c >= 115 -> Scene("saute", tr("Faire revenir"), "$c °C", sub)
+                    c in 1..45 -> Scene("warm", tr("Tiédir"), "$c °C", sub)
+                    c > 0 && s >= 4 -> Scene("blend", tr("Mixer chaud"), "$c °C", sub)
+                    c > 0 -> Scene(if (c < 60) "warm" else "simmer", if (c >= 95) tr("Mijoter") else tr("Chauffer"), "$c °C", sub)
+                    m.reverse || s <= 3 -> Scene(if (m.reverse) "stir" else "chop", tr("Mélanger"), t, sub)
+                    s <= 6 -> Scene("chop", if (m.seconds <= 15) tr("Hacher") else tr("Mixer"), t, sub)
+                    else -> Scene("blend", if (m.seconds <= 15) tr("Hacher fin") else tr("Mixer lisse"), t, sub)
                 }
             }
         }
@@ -173,14 +174,14 @@ object Scenes {
         val t = Norm.of(text)
         fun has(vararg w: String) = w.any { it in t }
         return when {
-            has("four", "enfourn") -> Scene("geste_oven", "À toi", "Au four", "suis le texte de l'étape")
-            has("poele", "griller", "frire", "friteuse", "plancha", "barbecue") -> Scene("geste_pan", "À toi", "À la poêle", "suis le texte de l'étape")
-            has("refriger", "frigo", "congel", "au frais") -> Scene("geste_fridge", "À toi", "Au frais", "suis le texte de l'étape")
-            has("lever", "reposer", "attendre", "mariner") -> Scene("geste_wait", "Patiente", "Repos", "un minuteur est dans l'onglet Robot")
-            has("servir", "servez", "deguster", "dresser", "dressez", "parsemer", "garnir") -> Scene("geste_serve", "À toi", "Servir", "")
-            has("couper", "coupez", "eplucher", "epluchez", "emincer", "trancher", "laver", "lavez", "peler", "pelez", "tailler") -> Scene("geste_knife", "À toi", "Préparer", "planche et couteau, doigts repliés")
-            has("former", "formez", "faconner", "etaler", "etalez", "rouler", "abaisser", "boule") -> Scene("geste_shape", "À toi", "Façonner", "étaler, rouler, former")
-            else -> Scene("geste_hand", "À toi", "À la main", "suis le texte de l'étape")
+            has("four", "enfourn", "oven", "bake", "backofen", "backen") -> Scene("geste_oven", tr("À toi"), tr("Au four"), tr("suis le texte de l'étape"))
+            has("poele", "griller", "frire", "friteuse", "plancha", "barbecue", "skillet", "pan-fry", "pan fry", "pfanne", "braten") -> Scene("geste_pan", tr("À toi"), tr("À la poêle"), tr("suis le texte de l'étape"))
+            has("refriger", "frigo", "congel", "au frais", "chill", "fridge", "freeze", "kuhl", "gefrier") -> Scene("geste_fridge", tr("À toi"), tr("Au frais"), tr("suis le texte de l'étape"))
+            has("lever", "reposer", "attendre", "mariner", "proof", "rest", "marinate", "gehen lassen", "ruhen", "marinier") -> Scene("geste_wait", tr("Patiente"), tr("Repos"), tr("un minuteur est dans l'onglet Robot"))
+            has("servir", "servez", "deguster", "dresser", "dressez", "parsemer", "garnir", "serve", "garnish", "servieren", "anrichten", "bestreuen") -> Scene("geste_serve", tr("À toi"), tr("Servir"), "")
+            has("couper", "coupez", "eplucher", "epluchez", "emincer", "trancher", "laver", "lavez", "peler", "pelez", "tailler", "chop", "peel", "slice", "dice", "cut", "wash", "schneiden", "schalen", "waschen") -> Scene("geste_knife", tr("À toi"), tr("Préparer"), tr("planche et couteau, doigts repliés"))
+            has("former", "formez", "faconner", "etaler", "etalez", "rouler", "abaisser", "boule", "shape", "roll out", "knead", "formen", "ausrollen") -> Scene("geste_shape", tr("À toi"), tr("Façonner"), tr("étaler, rouler, former"))
+            else -> Scene("geste_hand", tr("À toi"), tr("À la main"), tr("suis le texte de l'étape"))
         }
     }
 

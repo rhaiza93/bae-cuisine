@@ -9,6 +9,7 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.LinearLayout
+import app.toque.core.i18n.tr
 import app.toque.core.recipes.Cookomix
 import app.toque.core.recipes.Recipe
 import app.toque.core.recipes.StepMachine
@@ -23,7 +24,7 @@ import app.toque.web.WebControl
 
 /** Créer ou modifier sa recette : mêmes règles que sur le téléphone (réglages vérifiés par les limites de sécurité). */
 class CreateScreen(a: MainActivity, private val edit: Recipe? = null) : Screen(a) {
-    override val title = if (edit == null) "Créer une recette" else "Modifier"
+    override val title get() = if (edit == null) tr("Créer une recette") else tr("Modifier")
     override val tab = "recettes"
 
     private class Draft(var text: String, var machine: StepMachine?)
@@ -44,23 +45,23 @@ class CreateScreen(a: MainActivity, private val edit: Recipe? = null) : Screen(a
         root.setPadding(Ui.u(20), Ui.u(4), Ui.u(20), Ui.u(16))
         val left = Ui.vertical(c)
         // même import que sur le téléphone : une recette publique de cookomix.com, par son lien
-        if (edit == null) left.addView(Ui.button(c, "Importer depuis Cookomix", Ui.Style.SECONDARY, Icon.Kind.DOWNLOAD, height = 54, textSize = 18f) { cookomixSheet() },
+        if (edit == null) left.addView(Ui.button(c, tr("Importer depuis Cookomix"), Ui.Style.SECONDARY, Icon.Kind.DOWNLOAD, height = 54, textSize = 18f) { cookomixSheet() },
             Ui.lp(Ui.MATCH, Ui.WRAP, b = 6))
-        label(left, "Titre")
-        titleField = field(name, "Nom de la recette", 1) { name = it }
+        label(left, tr("Titre"))
+        titleField = field(name, tr("Nom de la recette"), 1) { name = it }
         left.addView(titleField, Ui.lp(Ui.MATCH, Ui.u(58)))
-        stepper(left, "Personnes", { "$servings" }) { d -> servings = (servings + d).coerceIn(1, 20) }
-        stepper(left, "Temps total", { Parts.minutes(minutes) }) { d -> minutes = (minutes + d * 5).coerceIn(5, 600) }
-        label(left, "Ingrédients, un par ligne")
-        ingField = field(ingredients, "200 g farine\n2 œufs\n50 cl lait", 5) { ingredients = it }
+        stepper(left, tr("Personnes"), { "$servings" }) { d -> servings = (servings + d).coerceIn(1, 20) }
+        stepper(left, tr("Temps total"), { Parts.minutes(minutes) }) { d -> minutes = (minutes + d * 5).coerceIn(5, 600) }
+        label(left, tr("Ingrédients, un par ligne"))
+        ingField = field(ingredients, tr("200 g farine\n2 œufs\n50 cl lait"), 5) { ingredients = it }
         left.addView(ingField, Ui.lp(Ui.MATCH, Ui.u(170)))
         root.addView(Ui.scroll(c, left), LinearLayout.LayoutParams(0, Ui.MATCH, 0.9f).apply { rightMargin = Ui.u(22) })
 
         val right = Ui.vertical(c)
-        label(right, "Étapes")
+        label(right, tr("Étapes"))
         stepBox = Ui.vertical(c)
         right.addView(Ui.scroll(c, stepBox), LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
-        right.addView(Ui.button(c, "Enregistrer", Ui.Style.PRIMARY, Icon.Kind.CHECK, height = 64) { save() }, Ui.lp(Ui.MATCH, Ui.WRAP, t = 12))
+        right.addView(Ui.button(c, tr("Enregistrer"), Ui.Style.PRIMARY, Icon.Kind.CHECK, height = 64) { save() }, Ui.lp(Ui.MATCH, Ui.WRAP, t = 12))
         root.addView(right, LinearLayout.LayoutParams(0, Ui.MATCH, 1f))
         drawSteps()
         return root
@@ -109,21 +110,21 @@ class CreateScreen(a: MainActivity, private val edit: Recipe? = null) : Screen(a
             row.setPadding(Ui.u(16), Ui.u(12), Ui.u(6), Ui.u(12))
             row.addView(Ui.text(c, "${i + 1}", 22f, Ui.ACCENT, Ui.DISPLAY), LinearLayout.LayoutParams(Ui.u(34), Ui.WRAP))
             val col = Ui.vertical(c)
-            col.addView(Ui.ellipsize(Ui.text(c, s.text.ifBlank { "(sans texte)" }, 18f, Ui.TEXT), 2))
+            col.addView(Ui.ellipsize(Ui.text(c, s.text.ifBlank { tr("(sans texte)") }, 18f, Ui.TEXT), 2))
             s.machine?.let { m -> col.addView(Ui.text(c, m.summary, 16f, Ui.ACCENT, Ui.MEDIUM), Ui.lp(t = 4)) }
             row.addView(col, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
             val x = Icon(c, Icon.Kind.CLOSE, Ui.TEXT2)
             x.setPadding(Ui.u(14), Ui.u(14), Ui.u(14), Ui.u(14))
             x.isClickable = true
-            x.contentDescription = "Supprimer l'étape ${i + 1}"
+            x.contentDescription = tr("Supprimer l'étape %d", i + 1)
             x.setOnClickListener { steps.removeAt(i); drawSteps() }
             row.addView(x, LinearLayout.LayoutParams(Ui.u(52), Ui.u(52)))
             row.isClickable = true
             row.setOnClickListener { stepSheet(s, false) }
             stepBox.addView(row, Ui.lp(Ui.MATCH, Ui.WRAP, b = 10))
         }
-        stepBox.addView(Ui.button(c, "Ajouter une étape", Ui.Style.GHOST, Icon.Kind.PLUS, height = 56, textSize = 18f) { stepSheet(Draft("", null), true) }, Ui.lp(Ui.MATCH, Ui.WRAP))
-        if (steps.isEmpty()) stepBox.addView(Ui.text(c, "Au moins une étape doit utiliser le robot.", 16f, Ui.TEXT2), Ui.lp(t = 12))
+        stepBox.addView(Ui.button(c, tr("Ajouter une étape"), Ui.Style.GHOST, Icon.Kind.PLUS, height = 56, textSize = 18f) { stepSheet(Draft("", null), true) }, Ui.lp(Ui.MATCH, Ui.WRAP))
+        if (steps.isEmpty()) stepBox.addView(Ui.text(c, tr("Au moins une étape doit utiliser le robot."), 16f, Ui.TEXT2), Ui.lp(t = 12))
     }
 
     /** Une étape : le texte, puis (si on veut) le réglage du robot. */
@@ -132,15 +133,15 @@ class CreateScreen(a: MainActivity, private val edit: Recipe? = null) : Screen(a
         var m = s.machine
         val card = Ui.card(c, 26f, Ui.SURFACE2)
         card.setPadding(Ui.u(26), Ui.u(20), Ui.u(26), Ui.u(18))
-        val input = field(text, "Ajouter l'oignon et l'ail…", 2) { text = it }
+        val input = field(text, tr("Ajouter l'oignon et l'ail…"), 2) { text = it }
         card.addView(input, Ui.lp(Ui.MATCH, Ui.u(88)))
         val box = Ui.vertical(c)
         card.addView(box, Ui.lp(Ui.MATCH, Ui.WRAP, t = 12))
         fun draw() {
             box.removeAllViews()
             val line = Ui.horizontal(c)
-            val kinds = listOf<Pair<String, StepMachine?>>("À la main" to null, "Manuel" to StepMachine(StepProgram.MANUAL, 60, 3, 100), "Pétrir" to StepMachine(StepProgram.KNEAD, 60),
-                "Rissoler" to StepMachine(StepProgram.TOAST, 420), "Vapeur" to StepMachine(StepProgram.STEAM, 1200))
+            val kinds = listOf<Pair<String, StepMachine?>>(tr("À la main") to null, tr("Manuel") to StepMachine(StepProgram.MANUAL, 60, 3, 100), tr("Pétrir") to StepMachine(StepProgram.KNEAD, 60),
+                tr("Rissoler") to StepMachine(StepProgram.TOAST, 420), tr("Vapeur") to StepMachine(StepProgram.STEAM, 1200))
             for ((k, x) in kinds.withIndex()) {
                 val t = Ui.toggleChip(c, x.first, m?.program == x.second?.program) { m = x.second; a.hideKeyboard(); draw() }
                 t.gravity = Gravity.CENTER
@@ -149,22 +150,22 @@ class CreateScreen(a: MainActivity, private val edit: Recipe? = null) : Screen(a
             }
             box.addView(line)
             val cur = m ?: return
-            stepper(box, "Durée", { Ui.duration((m ?: cur).seconds) }) { d -> m = (m ?: cur).let { it.copy(seconds = nextSeconds(it, d)) } }
+            stepper(box, tr("Durée"), { Ui.duration((m ?: cur).seconds) }) { d -> m = (m ?: cur).let { it.copy(seconds = nextSeconds(it, d)) } }
             if (cur.program == StepProgram.MANUAL) {
-                stepper(box, "Température", { (m ?: cur).tempC.let { if (it == 0) "sans" else "$it °C" } }) { d ->
+                stepper(box, tr("Température"), { (m ?: cur).tempC.let { if (it == 0) tr("sans") else "$it °C" } }) { d ->
                     m = (m ?: cur).let { x -> val t = TEMPS[(TEMPS.indexOf(x.tempC).coerceAtLeast(0) + d).coerceIn(0, TEMPS.size - 1)]; x.copy(tempC = t, speed = if (t > 0) minOf(3, x.speed) else x.speed) }
                 }
-                stepper(box, "Sens", { if ((m ?: cur).reverse) "inverse" else "normal" }) { _ -> m = (m ?: cur).let { x -> val r = !x.reverse; x.copy(reverse = r, speed = if (r) minOf(3, x.speed) else x.speed) }; draw() }
-                stepper(box, "Vitesse", { "${(m ?: cur).speed}" }) { d ->
+                stepper(box, tr("Sens"), { if ((m ?: cur).reverse) tr("inverse") else tr("normal") }) { _ -> m = (m ?: cur).let { x -> val r = !x.reverse; x.copy(reverse = r, speed = if (r) minOf(3, x.speed) else x.speed) }; draw() }
+                stepper(box, tr("Vitesse"), { "${(m ?: cur).speed}" }) { d ->
                     m = (m ?: cur).let { x -> val max = if (x.tempC > 0 || x.reverse) 3 else 10; x.copy(speed = (x.speed + d).coerceIn(1, max), seconds = minOf(x.seconds, if (x.speed + d > 6) 900 else 5940)) }
                 }
             }
         }
         draw()
         val buttons = Ui.horizontal(c)
-        buttons.addView(Ui.button(c, "Annuler", Ui.Style.GHOST, height = 56) { a.closeOverlay() }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = Ui.u(12) })
-        buttons.addView(Ui.button(c, "OK", Ui.Style.PRIMARY, Icon.Kind.CHECK, height = 56) {
-            if (text.isBlank() && m == null) { a.toast("Écris ce qu'il faut faire", Ui.WARN); return@button }
+        buttons.addView(Ui.button(c, tr("Annuler"), Ui.Style.GHOST, height = 56) { a.closeOverlay() }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = Ui.u(12) })
+        buttons.addView(Ui.button(c, tr("OK"), Ui.Style.PRIMARY, Icon.Kind.CHECK, height = 56) {
+            if (text.isBlank() && m == null) { a.toast(tr("Écris ce qu'il faut faire"), Ui.WARN); return@button }
             s.text = text.trim()
             s.machine = m
             if (isNew) steps += s
@@ -180,8 +181,8 @@ class CreateScreen(a: MainActivity, private val edit: Recipe? = null) : Screen(a
     private fun cookomixSheet() {
         val card = Ui.card(c, 26f, Ui.SURFACE2)
         card.setPadding(Ui.u(26), Ui.u(20), Ui.u(26), Ui.u(18))
-        card.addView(Ui.text(c, "Importer depuis Cookomix", 24f, Ui.TEXT, Ui.MEDIUM))
-        card.addView(Ui.text(c, "Colle le lien d'une recette cookomix.com. Les réglages écrits dans les étapes (« 15 sec/vitesse 10 », « 100 °C ») deviennent des réglages du robot, vérifiés à l'enregistrement.",
+        card.addView(Ui.text(c, tr("Importer depuis Cookomix"), 24f, Ui.TEXT, Ui.MEDIUM))
+        card.addView(Ui.text(c, tr("Colle le lien d'une recette cookomix.com. Les réglages écrits dans les étapes (« 15 sec/vitesse 10 », « 100 °C ») deviennent des réglages du robot, vérifiés à l'enregistrement."),
             16f, Ui.TEXT2).apply { setLineSpacing(0f, 1.1f) }, Ui.lp(t = 8, b = 12))
         var url = ""
         val input = field("", "https://www.cookomix.com/recettes/…", 1) { url = it }.apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI }
@@ -190,24 +191,24 @@ class CreateScreen(a: MainActivity, private val edit: Recipe? = null) : Screen(a
         card.addView(status, Ui.lp(t = 8))
         val buttons = Ui.horizontal(c)
         var busy = false
-        buttons.addView(Ui.button(c, "Annuler", Ui.Style.GHOST, height = 56) { a.hideKeyboard(); a.closeOverlay() }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = Ui.u(12) })
-        buttons.addView(Ui.button(c, "Importer", Ui.Style.PRIMARY, Icon.Kind.DOWNLOAD, height = 56) {
+        buttons.addView(Ui.button(c, tr("Annuler"), Ui.Style.GHOST, height = 56) { a.hideKeyboard(); a.closeOverlay() }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = Ui.u(12) })
+        buttons.addView(Ui.button(c, tr("Importer"), Ui.Style.PRIMARY, Icon.Kind.DOWNLOAD, height = 56) {
             if (busy) return@button
             val page = Cookomix.normalize(url)
-            if (page == null) { status.setTextColor(Ui.WARN); status.text = "Colle le lien d'une recette cookomix.com (https://www.cookomix.com/recettes/…)."; return@button }
+            if (page == null) { status.setTextColor(Ui.WARN); status.text = tr("Colle le lien d'une recette cookomix.com (https://www.cookomix.com/recettes/…)."); return@button }
             busy = true
-            status.setTextColor(Ui.TEXT2); status.text = "Lecture de la recette…"
+            status.setTextColor(Ui.TEXT2); status.text = tr("Lecture de la recette…")
             a.hideKeyboard()
             Thread {
                 val r = try {
                     Cookomix.parse(app.toque.Http.get(page, mapOf("Accept" to "text/html"), timeoutMs = 20_000, maxBytes = 3 * 1024 * 1024).body, page)
-                } catch (e: Exception) { null.also { view.post { busy = false; status.setTextColor(Ui.WARN); status.text = "Cookomix ne répond pas : vérifie le Wi-Fi du robot, puis réessaie." } }; return@Thread }
+                } catch (e: Exception) { null.also { view.post { busy = false; status.setTextColor(Ui.WARN); status.text = tr("Cookomix ne répond pas : vérifie le Wi-Fi du robot, puis réessaie.") } }; return@Thread }
                 view.post {
                     busy = false
-                    if (r == null) { status.setTextColor(Ui.WARN); status.text = "Pas de recette lisible sur cette page."; return@post }
+                    if (r == null) { status.setTextColor(Ui.WARN); status.text = tr("Pas de recette lisible sur cette page."); return@post }
                     fill(r)
                     a.closeOverlay()
-                    a.toast("${steps.count { it.machine != null }} réglage(s) robot reconnu(s). Vérifie les étapes avant d'enregistrer.", Ui.OK)
+                    a.toast(tr("%d réglage(s) robot reconnu(s). Vérifie les étapes avant d'enregistrer.", steps.count { it.machine != null }), Ui.OK)
                 }
             }.start()
         }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
@@ -252,9 +253,9 @@ class CreateScreen(a: MainActivity, private val edit: Recipe? = null) : Screen(a
                 })
             },
         ))
-        if (id == null) { a.toast(err ?: "Refusé", Ui.WARN); return }
+        if (id == null) { a.toast(err ?: tr("Refusé"), Ui.WARN); return }
         saved = true
-        a.toast("Recette enregistrée", Ui.OK)
+        a.toast(tr("Recette enregistrée"), Ui.OK)
         a.back()
     }
 

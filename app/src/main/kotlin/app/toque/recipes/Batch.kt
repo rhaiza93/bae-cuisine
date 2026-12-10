@@ -1,6 +1,8 @@
 package app.toque.recipes
 
 import app.toque.core.cook.Norm
+import app.toque.core.i18n.I18n
+import app.toque.core.i18n.tr
 import app.toque.core.recipes.Recipe
 import app.toque.core.recipes.SearchIndex
 import app.toque.core.recipes.StepMachine
@@ -12,7 +14,8 @@ import java.util.Locale
 /** Batch cooking : portage de batch.js (choix, ordre qui salit le moins le bol, consigne entre deux recettes, conservation). */
 object Batch {
     class Keep(val fridge: Int, val freezer: Int, val note: String) {
-        fun text(): String = (if (fridge > 0) "frigo jusqu'à " + until(fridge) else "pas au frigo") + if (freezer > 0) " · congélation $freezer mois" else " · pas de congélation"
+        fun text(): String = (if (fridge > 0) tr("frigo jusqu'à %s", until(fridge)) else tr("pas au frigo")) +
+            " · " + (if (freezer > 0) tr("congélation %d mois", freezer) else tr("pas de congélation"))
     }
 
     class Profile(
@@ -51,13 +54,13 @@ object Batch {
 
     /** Plat refroidi en moins de 2 h, en boîte fermée, réfrigérateur à 4 °C (jours au frais, mois au congélateur). */
     private fun keep(plat: String, tt: String, t: String, sweet: Boolean, fish: Boolean): Keep = when {
-        fish -> Keep(2, 2, "poisson : 2 jours maximum au frais")
-        RICE.containsMatchIn(tt) || (RICE.containsMatchIn(t) && plat == "Plats") -> Keep(1, 1, "riz : refroidir en moins d'1 h, à manger le lendemain")
-        CREAM.containsMatchIn(tt) -> Keep(2, 0, "à base d'œufs ou de crème : ne se congèle pas")
-        DOUGH.containsMatchIn(tt) -> Keep(2, 2, "pâte filmée au contact")
-        plat == "Sauces et bases" -> Keep(4, 3, "en bocal fermé, ou en portions au congélateur")
-        plat == "Soupes" -> Keep(3, 3, "se congèle très bien en portions")
-        plat == "Pains" -> Keep(0, 2, "2 jours à température ambiante, sinon congeler en tranches")
+        fish -> Keep(2, 2, tr("poisson : 2 jours maximum au frais"))
+        RICE.containsMatchIn(tt) || (RICE.containsMatchIn(t) && plat == "Plats") -> Keep(1, 1, tr("riz : refroidir en moins d'1 h, à manger le lendemain"))
+        CREAM.containsMatchIn(tt) -> Keep(2, 0, tr("à base d'œufs ou de crème : ne se congèle pas"))
+        DOUGH.containsMatchIn(tt) -> Keep(2, 2, tr("pâte filmée au contact"))
+        plat == "Sauces et bases" -> Keep(4, 3, tr("en bocal fermé, ou en portions au congélateur"))
+        plat == "Soupes" -> Keep(3, 3, tr("se congèle très bien en portions"))
+        plat == "Pains" -> Keep(0, 2, tr("2 jours à température ambiante, sinon congeler en tranches"))
         sweet -> Keep(3, 2, "")
         else -> Keep(3, 3, "")
     }
@@ -66,11 +69,11 @@ object Batch {
 
     fun between(a: Profile, b: Profile, next: String): Wash = when {
         (a.fish && !b.fish) || (a.odor && !b.odor) || (a.meat && b.sweet) ->
-            Wash(2, "Lave le bol, la lame et le couvercle à l'eau chaude savonneuse, sinon le goût passe dans « $next ».")
-        a.hot && b.coldStart -> Wash(1, "Rince le bol à l'eau froide : il doit être froid pour hacher sans chauffer.")
-        a.dry && !a.hot -> Wash(0, "Un coup d'essuie-tout dans le bol suffit.")
-        a.sweet && !b.sweet -> Wash(1, "Rince le bol et la lame à l'eau chaude.")
-        else -> Wash(1, "Rince rapidement le bol à l'eau chaude.")
+            Wash(2, tr("Lave le bol, la lame et le couvercle à l'eau chaude savonneuse, sinon le goût passe dans « %s ».", next))
+        a.hot && b.coldStart -> Wash(1, tr("Rince le bol à l'eau froide : il doit être froid pour hacher sans chauffer."))
+        a.dry && !a.hot -> Wash(0, tr("Un coup d'essuie-tout dans le bol suffit."))
+        a.sweet && !b.sweet -> Wash(1, tr("Rince le bol et la lame à l'eau chaude."))
+        else -> Wash(1, tr("Rince rapidement le bol à l'eau chaude."))
     }
 
     fun plan(list: List<Item>): Plan {
@@ -81,7 +84,7 @@ object Batch {
 
     fun until(days: Int): String {
         val d = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, days) }
-        return SimpleDateFormat("EEE d", Locale.FRANCE).format(d.time)
+        return SimpleDateFormat("EEE d", I18n.locale).format(d.time)
     }
 
     /** Se garde, pas trop longue, pas trop d'arrêts. */

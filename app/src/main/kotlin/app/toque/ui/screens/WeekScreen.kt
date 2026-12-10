@@ -5,6 +5,9 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import app.toque.core.i18n.I18n
+import app.toque.core.i18n.tr
+import app.toque.core.i18n.trKey
 import app.toque.core.json.list
 import app.toque.core.json.obj
 import app.toque.recipes.Shopping
@@ -17,7 +20,7 @@ import app.toque.web.WebControl
 
 /** Ma semaine et les courses : la même semaine que sur les téléphones de la maison (cocher ici la coche là-bas). */
 class WeekScreen(a: MainActivity) : Screen(a) {
-    override val title = "Ma semaine"
+    override val title get() = tr("Ma semaine")
     override val tab = "semaine"
 
     private lateinit var tabs: FrameLayout
@@ -61,7 +64,7 @@ class WeekScreen(a: MainActivity) : Screen(a) {
         val n = ((w["n"] as? Number)?.toInt() ?: 5).coerceIn(1, 7)
         val old = ids()
         busy = true
-        a.toast("Je cherche…")
+        a.toast(tr("Je cherche…"))
         Thread {
             val next = try {
                 val keep = if (replace == null) w["locked"].list().filterIsInstance<String>() else old - replace
@@ -71,7 +74,7 @@ class WeekScreen(a: MainActivity) : Screen(a) {
             }
             view.post {
                 busy = false
-                if (next.isEmpty()) a.toast("Rien trouvé", Ui.WARN)
+                if (next.isEmpty()) a.toast(tr("Rien trouvé"), Ui.WARN)
                 else {
                     // un repas changé reste à sa place dans la semaine
                     val list = if (replace == null) next else { val neu = next.firstOrNull { it !in old }; old.map { if (it == replace && neu != null) neu else it } }
@@ -85,7 +88,7 @@ class WeekScreen(a: MainActivity) : Screen(a) {
         val store = WebControl.store
         if (store == null) {
             body.removeAllViews()
-            body.addView(Ui.text(c, "Active l'appli téléphone dans les Réglages pour partager la semaine.", 19f, Ui.TEXT2))
+            body.addView(Ui.text(c, tr("Active l'appli téléphone dans les Réglages pour partager la semaine."), 19f, Ui.TEXT2))
             return
         }
         if (!force && store.rev == rev) return
@@ -94,7 +97,7 @@ class WeekScreen(a: MainActivity) : Screen(a) {
         val list = ids()
         val recipes = list.mapNotNull { id -> loadedMeals[id] ?: a.app.recipes.get(id)?.also { loadedMeals[id] = it } }
         tabs.removeAllViews()
-        tabs.addView(Parts.segments(c, listOf("Repas", "Courses"), which) { which = it; refresh(true) })
+        tabs.addView(Parts.segments(c, listOf(tr("Repas"), tr("Courses")), which) { which = it; refresh(true) })
         tools.removeAllViews()
         body.removeAllViews()
         if (which == 0) meals(recipes, (w["people"] as? Number)?.toInt() ?: 2) else shop(recipes, w)
@@ -105,20 +108,20 @@ class WeekScreen(a: MainActivity) : Screen(a) {
     private fun meals(recipes: List<app.toque.core.recipes.Recipe>, people: Int) {
         val st = Ui.horizontal(c)
         st.addView(Ui.button(c, "", Ui.Style.SECONDARY, Icon.Kind.MINUS, height = 50) { save(mapOf("people" to (people - 1).coerceAtLeast(1))) }, Ui.lp(Ui.u(56), Ui.WRAP))
-        st.addView(Ui.text(c, "$people pers.", 20f, Ui.TEXT, Ui.DISPLAY).apply { gravity = Gravity.CENTER }, Ui.lp(Ui.u(96), Ui.WRAP))
+        st.addView(Ui.text(c, tr("%d pers.", people), 20f, Ui.TEXT, Ui.DISPLAY).apply { gravity = Gravity.CENTER }, Ui.lp(Ui.u(96), Ui.WRAP))
         st.addView(Ui.button(c, "", Ui.Style.SECONDARY, Icon.Kind.PLUS, height = 50) { save(mapOf("people" to (people + 1).coerceAtMost(20))) }, Ui.lp(Ui.u(56), Ui.WRAP))
         tools.addView(st, Ui.lp(Ui.WRAP, Ui.WRAP, r = 14))
-        tools.addView(Ui.button(c, "Batch", Ui.Style.SECONDARY, Icon.Kind.POT, height = 54, textSize = 18f) { a.push(BatchScreen(a)) }, Ui.lp(Ui.WRAP, Ui.WRAP, r = 10))
-        tools.addView(Ui.button(c, "Proposer", Ui.Style.PRIMARY, Icon.Kind.SYNC, height = 54, textSize = 18f) { propose() })
+        tools.addView(Ui.button(c, tr("Batch"), Ui.Style.SECONDARY, Icon.Kind.POT, height = 54, textSize = 18f) { a.push(BatchScreen(a)) }, Ui.lp(Ui.WRAP, Ui.WRAP, r = 10))
+        tools.addView(Ui.button(c, tr("Proposer"), Ui.Style.PRIMARY, Icon.Kind.SYNC, height = 54, textSize = 18f) { propose() })
         if (recipes.isEmpty()) {
-            body.addView(Ui.text(c, "Pas encore de semaine. Touche « Proposer », ou prépare-la sur ton téléphone.", 20f, Ui.TEXT2), Ui.lp(t = 20))
+            body.addView(Ui.text(c, tr("Pas encore de semaine. Touche « Proposer », ou prépare-la sur ton téléphone."), 20f, Ui.TEXT2), Ui.lp(t = 20))
             return
         }
         for ((r, three) in recipes.withIndex().chunked(3).withIndex()) {
             val line = Ui.horizontal(c, Gravity.TOP)
             for (k in 0..2) {
                 val it = three.getOrNull(k)
-                val v = if (it == null) View(c) else meal(it.value, DAYS[it.index % 7])
+                val v = if (it == null) View(c) else meal(it.value, tr(DAYS[it.index % 7]))
                 line.addView(v, LinearLayout.LayoutParams(0, if (it == null) 1 else Ui.WRAP, 1f).apply { if (k < 2) rightMargin = Ui.u(16) })
             }
             body.addView(line, Ui.lp(Ui.MATCH, Ui.WRAP, t = if (r == 0) 0 else 18))
@@ -145,12 +148,12 @@ class WeekScreen(a: MainActivity) : Screen(a) {
         swap.setPadding(Ui.u(14), Ui.u(14), Ui.u(14), Ui.u(14))
         swap.background = Ui.pressable(Ui.round(0, 24f), 24f)
         swap.isClickable = true
-        swap.contentDescription = "Changer " + r.title
+        swap.contentDescription = tr("Changer %s", r.title)
         swap.setOnClickListener { propose(r.id) }
         row.addView(swap, LinearLayout.LayoutParams(Ui.u(52), Ui.u(52)))
         card.addView(row)
         card.isClickable = true
-        card.contentDescription = day + " : " + r.title
+        card.contentDescription = tr("%s : %s", day, r.title)
         card.setOnClickListener { a.openRecipe(r.id) }
         return card
     }
@@ -159,7 +162,8 @@ class WeekScreen(a: MainActivity) : Screen(a) {
 
     private fun shop(recipes: List<app.toque.core.recipes.Recipe>, w: Map<String, Any?>) {
         val people = (w["people"] as? Number)?.toInt() ?: 2
-        val res = shopping.list(recipes, people)
+        val canonical = recipes.map { a.app.recipes.getCanonical(it.id) ?: it }
+        val res = shopping.list(canonical, people)
         val checked = w["checked"].list().map { it.toString() }.toHashSet()
         if (res.total > 0) tools.addView(Ui.text(c, "≈ " + euro(res.total), 28f, Ui.TEXT, Ui.DISPLAY))
         val left = Ui.vertical(c)
@@ -177,16 +181,16 @@ class WeekScreen(a: MainActivity) : Screen(a) {
             for (x in lines) into.addView(x)
             into.addView(Ui.spacer(c, h = Ui.u(18)))
         }
-        for (g in res.groups) block(g.title.removePrefix("Supermarché · "), g.lines.map { x -> line(x, x.label in checked) {
+        for (g in res.groups) block(if (g.isSupermarket) g.title.removePrefix(tr("Supermarché") + " · ") else g.title, g.lines.map { x -> line(x, x.label in checked) {
             if (!checked.remove(x.label)) checked += x.label
             save(mapOf("checked" to checked.toList()))
         } })
         val extra = w["extra"].list().map { it.toString() }
-        if (extra.isNotEmpty()) block("Ajouts", extra.map { Ui.text(c, it, 19f, Ui.TEXT).apply { setPadding(0, Ui.u(8), 0, Ui.u(8)) } })
-        if (res.groups.isEmpty() && extra.isEmpty()) body.addView(Ui.text(c, "Rien à acheter : prépare d'abord la semaine.", 20f, Ui.TEXT2), Ui.lp(t = 20))
+        if (extra.isNotEmpty()) block(tr("Ajouts"), extra.map { Ui.text(c, it, 19f, Ui.TEXT).apply { setPadding(0, Ui.u(8), 0, Ui.u(8)) } })
+        if (res.groups.isEmpty() && extra.isEmpty()) body.addView(Ui.text(c, tr("Rien à acheter : prépare d'abord la semaine."), 20f, Ui.TEXT2), Ui.lp(t = 20))
     }
 
-    private fun euro(x: Double) = if (x >= 10) "${Math.round(x)} €" else String.format(java.util.Locale.FRANCE, "%.2f €", x)
+    private fun euro(x: Double) = if (x >= 10) "${Math.round(x)} €" else String.format(I18n.locale, "%.2f €", x)
 
     private fun line(l: Shopping.Line, on: Boolean, toggle: () -> Unit): View {
         val row = Ui.horizontal(c)
@@ -222,6 +226,6 @@ class WeekScreen(a: MainActivity) : Screen(a) {
     }
 
     private companion object {
-        val DAYS = listOf("Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim")
+        val DAYS = listOf(trKey("Lun"), trKey("Mar"), trKey("Mer"), trKey("Jeu"), trKey("Ven"), trKey("Sam"), trKey("Dim"))
     }
 }

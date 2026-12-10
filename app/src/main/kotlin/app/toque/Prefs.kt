@@ -32,11 +32,18 @@ class Prefs(context: Context) {
             p.edit().putString("mode", v.key).commit()
         }
 
-    /** Langue de l'interface : « auto » (celle du système), « fr » ou « en ». */
+    /** Langue de l'interface : « auto » (celle du système), « fr », « en » ou « de ». */
     var language: String
         get() = p.getString("language", I18n.AUTO) ?: I18n.AUTO
         set(v) {
             p.edit().putString("language", v).commit()
+        }
+
+    /** Traduire les recettes en français (titre, ingrédients, étapes) vers la langue de l'interface. */
+    var translateRecipes: Boolean
+        get() = p.getBoolean("translateRecipes", true)
+        set(v) {
+            p.edit().putBoolean("translateRecipes", v).commit()
         }
 
     var twinHost: String

@@ -11,6 +11,8 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.LinearLayout
+import app.toque.core.i18n.tr
+import app.toque.core.i18n.trKey
 import app.toque.core.recipes.RecipeFilter
 import app.toque.core.recipes.SearchIndex
 import app.toque.recipes.Wish
@@ -23,7 +25,7 @@ import java.util.concurrent.Executors
 
 /** « J'ai envie de… » : une phrase normale, des recettes (même compréhension que le téléphone). */
 class WishScreen(a: MainActivity, private var wanted: String = "") : Screen(a) {
-    override val title = "J'ai envie de…"
+    override val title get() = tr("J'ai envie de…")
     override val tab = "accueil"
 
     private lateinit var input: EditText
@@ -43,7 +45,7 @@ class WishScreen(a: MainActivity, private var wanted: String = "") : Screen(a) {
             setTextSize(TypedValue.COMPLEX_UNIT_PX, Ui.uf(22f))
             setTextColor(Ui.TEXT)
             setHintTextColor(Ui.TEXT3)
-            hint = "poulet et riz, léger sans porc en 20 min…"
+            hint = tr("poulet et riz, léger sans porc en 20 min…")
             background = null
             setSingleLine()
             setText(wanted)
@@ -64,7 +66,7 @@ class WishScreen(a: MainActivity, private var wanted: String = "") : Screen(a) {
         field.addView(input, LinearLayout.LayoutParams(0, Ui.MATCH, 1f))
         val clear = Icon(c, Icon.Kind.CLOSE, Ui.TEXT2)
         clear.setPadding(Ui.u(10), Ui.u(10), Ui.u(10), Ui.u(10))
-        clear.contentDescription = "Effacer"
+        clear.contentDescription = tr("Effacer")
         clear.setOnClickListener { input.setText("") }
         field.addView(clear, LinearLayout.LayoutParams(Ui.u(48), Ui.u(48)))
         root.addView(field, Ui.lp(Ui.MATCH, Ui.u(64)))
@@ -76,14 +78,15 @@ class WishScreen(a: MainActivity, private var wanted: String = "") : Screen(a) {
 
     private fun ideas() {
         body.removeAllViews()
-        body.addView(Ui.text(c, "Parle normalement : ingrédients, durée, cuisine, « sans… ». Les fautes de frappe sont comprises.", 18f, Ui.TEXT2), Ui.lp(t = 6, b = 18))
+        body.addView(Ui.text(c, tr("Parle normalement : ingrédients, durée, cuisine, « sans… ». Les fautes de frappe sont comprises."), 18f, Ui.TEXT2), Ui.lp(t = 6, b = 18))
         for (pair in IDEAS.chunked(2)) {
             val line = Ui.horizontal(c)
             for ((k, t) in pair.withIndex()) {
-                val b = Ui.text(c, t, 19f, Ui.TEXT, Ui.MEDIUM).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(Ui.u(22), 0, Ui.u(16), 0) }
+                val label = tr(t)
+                val b = Ui.text(c, label, 19f, Ui.TEXT, Ui.MEDIUM).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(Ui.u(22), 0, Ui.u(16), 0) }
                 b.background = Ui.pressable(Ui.round(Ui.SURFACE, 18f), 18f)
                 b.isClickable = true
-                b.setOnClickListener { input.setText(t); a.hideKeyboard() }
+                b.setOnClickListener { input.setText(label); a.hideKeyboard() }
                 line.addView(b, LinearLayout.LayoutParams(0, Ui.u(66), 1f).apply { if (k == 0) rightMargin = Ui.u(14) })
             }
             body.addView(line, Ui.lp(Ui.MATCH, Ui.WRAP, b = 14))
@@ -94,13 +97,14 @@ class WishScreen(a: MainActivity, private var wanted: String = "") : Screen(a) {
         val gen = ++generation
         val q = wanted.trim()
         if (q.isEmpty()) { ideas(); return }
+        val query = IDEAS.firstOrNull { tr(it).equals(q, ignoreCase = true) } ?: q
         val repo = a.app.recipes
         val app = c.applicationContext
         exec.execute {
             val w = engine(app)
-            val r = w.search(repo.shown(), q)
+            val r = w.search(repo.shown(), query)
             // rien compris (nom de recette mal écrit…) : la recherche classique, plus tolérante sur les titres
-            val other = if (r.list.isEmpty()) repo.index.search(q, RecipeFilter(accept = { repo.allowed(it) }), 12).map { it.entry } else emptyList()
+            val other = if (r.list.isEmpty()) repo.index.search(query, RecipeFilter(accept = { repo.allowed(it) }), 12).map { it.entry } else emptyList()
             view.post { if (gen == generation) show(r, other) }
         }
     }
@@ -111,25 +115,25 @@ class WishScreen(a: MainActivity, private var wanted: String = "") : Screen(a) {
         if (words.isNotEmpty() && other.isEmpty()) {
             val scroller = app.toque.ui.TapHScrollView(c).apply { isHorizontalScrollBarEnabled = false }
             val line = Ui.horizontal(c)
-            line.addView(Ui.text(c, "Compris :", 16f, Ui.TEXT2), Ui.lp(Ui.WRAP, Ui.WRAP, r = 10))
+            line.addView(Ui.text(c, tr("Compris :"), 16f, Ui.TEXT2), Ui.lp(Ui.WRAP, Ui.WRAP, r = 10))
             for (w in words) line.addView(Ui.chip(c, w, null, Ui.ACCENT, Ui.ACCENT_BG, 16f), Ui.lp(Ui.WRAP, Ui.WRAP, r = 8))
             scroller.addView(line)
             body.addView(scroller, Ui.lp(b = 12))
         }
-        if (r.typos.isNotEmpty() && other.isEmpty()) body.addView(Ui.text(c, "Corrigé : " + r.typos.joinToString(", "), 16f, Ui.TEXT2), Ui.lp(b = 10))
+        if (r.typos.isNotEmpty() && other.isEmpty()) body.addView(Ui.text(c, tr("Corrigé : %s", r.typos.joinToString(", ")), 16f, Ui.TEXT2), Ui.lp(b = 10))
         val full = r.list.filter { it.full }.map { it.entry }
         val part = r.list.filter { !it.full }.map { it.entry }
         when {
-            other.isNotEmpty() -> { head("D'après le nom"); grid(other) }
-            r.list.isEmpty() -> body.addView(Ui.text(c, "Rien ne correspond. Enlève une condition, ou essaie un autre ingrédient.", 19f, Ui.TEXT2), Ui.lp(t = 20))
+            other.isNotEmpty() -> { head(tr("D'après le nom")); grid(other) }
+            r.list.isEmpty() -> body.addView(Ui.text(c, tr("Rien ne correspond. Enlève une condition, ou essaie un autre ingrédient."), 19f, Ui.TEXT2), Ui.lp(t = 20))
             full.isNotEmpty() -> {
-                head(if (full.size == 1) "1 idée" else "${full.size} idées")
+                head(if (full.size == 1) tr("1 idée") else tr("%d idées", full.size))
                 grid(full.take(if (showAll) 36 else 12))
-                if (!showAll && full.size > 12) body.addView(Ui.button(c, "Voir plus", Ui.Style.SECONDARY, height = 56) { showAll = true; show(r, other) }, Ui.lp(Ui.MATCH, Ui.WRAP, t = 4))
+                if (!showAll && full.size > 12) body.addView(Ui.button(c, tr("Voir plus"), Ui.Style.SECONDARY, height = 56) { showAll = true; show(r, other) }, Ui.lp(Ui.MATCH, Ui.WRAP, t = 4))
             }
         }
         if (part.isNotEmpty() && r.parsed.ings.size > 1) {
-            head("Avec une partie des ingrédients")
+            head(tr("Avec une partie des ingrédients"))
             grid(part.take(9))
         }
     }
@@ -162,7 +166,11 @@ class WishScreen(a: MainActivity, private var wanted: String = "") : Screen(a) {
         val exec = Executors.newSingleThreadExecutor()
         @Volatile var wish: Wish? = null
         fun engine(c: Context): Wish = wish ?: Wish(c.assets.open("robot/envie.json").use { it.readBytes().toString(Charsets.UTF_8) }).also { wish = it }
-        val IDEAS = listOf("J'ai du poulet et du riz", "Rapide et léger", "Un dessert au chocolat", "Pâtes au fromage en 20 min", "Végé épicé", "Soupe réconfortante",
-            "Poisson sans gluten", "Asiatique sans porc", "Pour les enfants", "Le robot fait tout")
+        val IDEAS = listOf(
+            trKey("J'ai du poulet et du riz"), trKey("Rapide et léger"), trKey("Un dessert au chocolat"),
+            trKey("Pâtes au fromage en 20 min"), trKey("Végé épicé"), trKey("Soupe réconfortante"),
+            trKey("Poisson sans gluten"), trKey("Asiatique sans porc"), trKey("Pour les enfants"),
+            trKey("Le robot fait tout"),
+        )
     }
 }

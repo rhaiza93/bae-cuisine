@@ -133,7 +133,7 @@ object BowlTemp {
     val moving: Boolean get() = changedAt > 0 && android.os.SystemClock.elapsedRealtime() - changedAt < 45_000
 
     fun label(c: Int): String = if (c <= 0) "< 37°" else "$c°"
-    fun hint(): String = if (!moving) "" else if (up) "monte encore" else "se stabilise"
+    fun hint(): String = if (!moving) "" else if (up) tr("monte encore") else tr("se stabilise")
 }
 
 /** Poids affiché : le contenu seul, sans le couvercle ni la main qui le ferme (voir LidTracker). */
@@ -206,7 +206,7 @@ class TempRing(c: Context) : View(c) {
         text.typeface = Ui.REGULAR
         text.color = Ui.TEXT2
         text.textSize = size * 0.075f
-        canvas.drawText(if (target > 0) tr("consigne %d °C", target) else "fond du bol", cx, cy + size * 0.22f, text)
+        canvas.drawText(if (target > 0) tr("consigne %d °C", target) else tr("fond du bol"), cx, cy + size * 0.22f, text)
         // barres de vitesse réelle
         val bw = size * 0.035f
         val gap = size * 0.018f
