@@ -39,6 +39,7 @@ import app.toque.ui.screens.RobotScreen
 import app.toque.ui.screens.RunScreen
 import app.toque.ui.screens.SettingsScreen
 import app.toque.ui.screens.WeekScreen
+import app.toque.web.PhoneStart
 import app.toque.web.WebControl
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -106,6 +107,7 @@ class MainActivity : Activity() {
                 if (overlay.visibility != View.VISIBLE) confirm(title, text, tr("OK"), tr("Fermer"), icon = Icon.Kind.CLOCK) {} else toast(title, Ui.WARN)
             }
         }
+        WebControl.onPhoneStart = { main.post { askStart() } }
         KitchenTimer.onEnd = { msg ->
             cue(Sounds.Cue.TIMER)
             app.led.notice()
@@ -163,15 +165,19 @@ class MainActivity : Activity() {
         recreate()
     }
 
+    /** Recette finie ou arrêtée : la suivante doit de nouveau s'afficher. */
+    private fun ended(phase: String) = phase == "done" || phase == "stopped"
+
     override fun onStart() {
         super.onStart()
+        visible = true
         unsubscribe = app.machine.onSnapshot { s ->
         BowlTemp.feed(s)
         BowlScale.feed(s)
             topBar.update(s)
             machineBar.update(s)
             val phase = WebControl.phase()
-            if (phase.isNotEmpty() && lastPhase.isEmpty() && current !is RunScreen && overlay.visibility != View.VISIBLE) push(RunScreen(this))
+            if (phase.isNotEmpty() && (lastPhase.isEmpty() || (ended(lastPhase) && !ended(phase))) && current !is RunScreen && overlay.visibility != View.VISIBLE) push(RunScreen(this))
             if (phase != lastPhase) when (phase) {
                 "add", "hand" -> cue(Sounds.Cue.YOUR_TURN)
                 "done" -> cue(Sounds.Cue.DONE)
@@ -183,6 +189,7 @@ class MainActivity : Activity() {
         }
         unsubscribeEvents = app.machine.onEvent { e -> onMachineEvent(e) }
         topBar.startClock()
+        askStart()
     }
 
     override fun onResume() {
@@ -194,6 +201,7 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() {
+        visible = false
         unsubscribe?.invoke()
         unsubscribeEvents?.invoke()
         topBar.stopClock()
@@ -389,6 +397,7 @@ class MainActivity : Activity() {
     // ------------------------------------------------------------------ bouton rotatif
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        WebControl.phoneStart?.touched()
         knobListener?.let { l ->
             if (event.action == KeyEvent.ACTION_DOWN) l(event)
             return true
@@ -451,6 +460,7 @@ class MainActivity : Activity() {
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        WebControl.phoneStart?.touched()
         if (ev.action == MotionEvent.ACTION_DOWN) {
             knob.clear()
             cue(Sounds.Cue.TAP)
@@ -544,6 +554,7 @@ class MainActivity : Activity() {
         hideKeyboard()
         knob.clear()
         shownAt = System.currentTimeMillis()
+        overlayClosed.also { overlayClosed = null }?.invoke()
         overlay.removeAllViews()
         overlay.setBackgroundColor(Ui.SCRIM)
         overlay.isClickable = true
@@ -559,7 +570,24 @@ class MainActivity : Activity() {
         if (snapshot.turboActive) machine.turboUp()
         knob.clear()
         overlay.visibility = View.GONE
+        overlayClosed.also { overlayClosed = null }?.invoke()
         overlay.removeAllViews()
+    }
+
+    private var asked: PhoneStart.Pending? = null
+    private var overlayClosed: (() -> Unit)? = null
+
+    /** Départ demandé par un téléphone alors que l'écran était éteint : rien ne part sans « Démarrer », ici. */
+    private fun askStart() {
+        val gate = WebControl.phoneStart ?: return
+        val p = gate.pending() ?: return
+        if (!visible || p === asked) return
+        confirm(tr("Départ demandé par un téléphone"), WebControl.describeStart(p) + "\n\n" + tr("Vérifie que personne n'a les mains dans le bol, puis touche Démarrer."),
+            tr("Démarrer"), icon = Icon.Kind.WARNING) { gate.accept(p)?.let { toast(it, Ui.WARN) } }
+        asked = p
+        // fermé sans « Démarrer » (Annuler, à côté, retour, autre fenêtre) : demande abandonnée. Après onYes, d'où le post.
+        overlayClosed = { main.post { gate.cancel(p) }; if (asked === p) asked = null }
+        main.postDelayed({ if (asked === p) { closeOverlay(); toast(tr("Départ annulé : pas de réponse."), Ui.WARN) } }, PhoneStart.VALID_MS)
     }
 
     /** Dialogue de confirmation. */
@@ -693,6 +721,9 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        /** Bae est affiché (lu par le serveur de l'appli téléphone). */
+        @Volatile var visible = false
+            private set
         private var reopenSettings = false
         /** Popup de don déjà montrée dans ce processus (l'Activity peut être recréée plusieurs fois). */
         private var donationShown = false

@@ -171,7 +171,7 @@ class RunScreen(a: MainActivity) : Screen(a) {
             head.text = when (phase) {
                 CookEngine.ADD -> tr("À toi : ajoute")
                 CookEngine.HAND -> tr("À toi")
-                CookEngine.COUNTDOWN -> tr("Ça repart")
+                CookEngine.COUNTDOWN -> if (step == 0) tr("Ça démarre") else tr("Ça repart")
                 CookEngine.PAUSED -> tr("En pause")
                 CookEngine.DONE -> tr("C'est prêt")
                 CookEngine.STOPPED -> tr("Arrêté")
@@ -194,7 +194,7 @@ class RunScreen(a: MainActivity) : Screen(a) {
             else -> "…"
         }
         small.text = when (phase) {
-            CookEngine.COUNTDOWN -> tr("secondes avant de repartir")
+            CookEngine.COUNTDOWN -> if (step == 0) tr("secondes avant de démarrer") else tr("secondes avant de repartir")
             CookEngine.DONE -> tr("Bon appétit")
             CookEngine.ADD -> add?.get("label")?.toString()?.ifEmpty { tr("à ajouter") } ?: tr("à ajouter")
             else -> tr("étape %d sur %d", step + 1, steps)

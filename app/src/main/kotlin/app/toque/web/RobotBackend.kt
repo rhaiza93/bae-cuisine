@@ -16,6 +16,22 @@ import java.io.FileNotFoundException
 class RobotBackend(private val app: ToqueApp, private val cook: WebCook) : WebBackend {
     @Volatile var snapshot: Snapshot = app.machine.snapshot
     private val version: String = try { app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: "?" } catch (_: Throwable) { "?" }
+    /** Départs demandés par un téléphone pendant la veille : à confirmer sur le robot. */
+    val phoneStart = PhoneStart(RobotScreen(app), android.os.SystemClock::elapsedRealtime,
+        where = { cook.engine.view()?.let { "${it["startedAt"]} ${it["step"]} ${it["phase"]}" } ?: "" },
+        run = { path, body ->
+            app.log.write("commande", "confirmé sur le robot : " + cook.service.describe(path, body))
+            cook.service.command(path, body)
+        })
+
+    /** Ce qui attend une confirmation, en clair. */
+    fun describeStart(p: PhoneStart.Pending): String = when (p.path) {
+        "/api/cook" -> (p.body["id"] as? String)?.let { app.recipes.get(it)?.title } ?: tr("Recette introuvable")
+        "/api/manual" -> (p.body["label"] as? String)?.take(60)?.ifEmpty { null } ?: tr("Réglage manuel")
+        "/api/warm" -> tr("Maintien au chaud à 60 °C")
+        else -> cook.engine.view()?.get("title")?.toString() ?: ""
+    }
+
     private val listLock = Any()
     private var listKey: Any? = null
     private var list: WebBackend.CachedJson? = null
@@ -82,6 +98,11 @@ class RobotBackend(private val app: ToqueApp, private val cook: WebCook) : WebBa
     override fun state(): Map<String, Any?> = StateJson.state(snapshot, cook.engine.view(), cook.service.store.rev)
 
     override fun command(path: String, body: Map<String, Any?>): WebBackend.Outcome? {
+        val refused = try { phoneStart.gate(path, body) } catch (e: Throwable) {
+            app.log.error("web", "écran du robot : $e")
+            if (PhoneStart.starts(path, body)) WebBackend.Outcome(409, mapOf("error" to tr("L'écran du robot ne s'allume pas : départ refusé par sécurité. Va voir le robot."))) else null
+        }
+        if (refused != null) return refused
         if (path == "/api/sleep") return sleep()
         if (path == "/api/translate") return translateCommand(body)
         if (path in FROM_PHONE) app.led.phone()

@@ -65,6 +65,12 @@ object WebControl {
     /** Rappel « Prêt pour » arrivé à l'heure : montré et sonné sur l'écran du robot. */
     @Volatile var onReminder: ((String, String) -> Unit)? = null
 
+    /** Un départ demandé par un téléphone attend une confirmation sur le robot (appelé d'un fil quelconque). */
+    @Volatile var onPhoneStart: (() -> Unit)? = null
+    @Volatile private var backend: RobotBackend? = null
+    val phoneStart: PhoneStart? get() = backend?.phoneStart
+    fun describeStart(p: PhoneStart.Pending): String = backend?.describeStart(p) ?: ""
+
     /** Cuisson pilotée en cours (même vue que le téléphone), null s'il n'y en a pas. */
     fun run(): Map<String, Any?>? = cook?.engine?.view()
 
@@ -112,6 +118,7 @@ object WebControl {
             val wc = cook ?: WebCook(app, pub)
             cook = wc
             val backend = RobotBackend(app, wc)
+            this.backend = backend
             val limiter = RateLimiter()
             val pairing = Pairing(limiter)
             val srv = WebServer(ApiRouter(backend, pairing, limiter, hub), hub) { where, e -> error(app, where, e) }
@@ -159,6 +166,7 @@ object WebControl {
     fun stop(app: ToqueApp) {
         unsubscribe?.invoke()
         unsubscribe = null
+        backend = null
         cook?.detach()   // la cuisson en cours n'est PAS arrêtée (le même objet est repris au redémarrage)
         try { mdns?.stop() } catch (_: Throwable) {}
         mdns = null
