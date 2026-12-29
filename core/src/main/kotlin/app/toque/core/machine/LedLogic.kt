@@ -84,7 +84,11 @@ object LedLogic {
     /** [phase] : étape de la cuisson pilotée (add, hand = à toi de jouer ; done = terminé), vide sinon. */
     fun mode(s: Snapshot, phase: String, doneMs: Long, touchMs: Long, refusedMs: Long = -1, phoneMs: Long = -1, weighing: Boolean = false): LedMode = when {
         s.hasFault || s.link == LinkState.LOST -> LedMode.FAULT
-        s.hasSample && s.lidOpen && s.actualTempC >= Limits.HOT_C -> LedMode.HOT_LID
+        // `Snapshot.hot` et non le seul degré mesuré : une base qui annonce 0 °C hors chauffe (le Smart)
+        // n'atteint jamais HOT_C sur un bol bouillant, et l'anneau se taisait au moment précis où le
+        // couvercle s'ouvre. `hot` vaut la présomption du contrôleur (`contentMayBeHot`) ou la mesure ;
+        // sur le Connect, où la présomption est toujours fausse, c'est exactement la condition d'avant.
+        s.lidOpen && s.hot -> LedMode.HOT_LID
         refusedMs in 0 until REFUSED_MS -> LedMode.REFUSED
         phoneMs in 0 until PHONE_MS -> LedMode.PHONE
         phase == "add" && weighing -> LedMode.WEIGHING

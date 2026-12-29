@@ -47,6 +47,33 @@ class LedLogicTest {
         assertEquals(0, LedLogic.color(LedMode.IDLE, 80, 0, 0.0, hot = true).g)
     }
 
+    /**
+     * Sur une base qui annonce 0 °C hors chauffe (le Smart), un bol bouillant n'atteint jamais
+     * `Limits.HOT_C` : l'avertissement doit venir de `Snapshot.hot`, que le contrôleur arme par
+     * `contentMayBeHot`.
+     */
+    @Test fun hotLidWarnsOnAPresumedHotBowl() {
+        val smartAtRest = ready.copy(actualTempC = 0, tempReliable = false, contentMayBeHot = true)
+        assertEquals(LedMode.HOT_LID, mode(smartAtRest.copy(lidOpen = true)))
+        // présomption levée (« Le bol n'est pas chaud » déclaré sur le robot) : plus d'avertissement
+        val cleared = smartAtRest.copy(contentMayBeHot = false)
+        assertEquals(LedMode.IDLE, mode(cleared.copy(lidOpen = true)))
+        // couvercle fermé : rien à signaler, même présumé chaud
+        assertEquals(LedMode.IDLE, mode(smartAtRest))
+    }
+
+    /**
+     * Le Connect ne change pas : `contentMayBeHot` y est toujours faux (cf.
+     * `MachineController.contentMayBeHot`), donc `Snapshot.hot` s'y réduit à la mesure.
+     */
+    @Test fun aMeasuringBoardKeepsItsOldThreshold() {
+        val warm = ready.copy(actualTempC = 59, lidOpen = true)
+        assertEquals(LedMode.IDLE, mode(warm))
+        assertEquals(LedMode.HOT_LID, mode(warm.copy(actualTempC = 60)))
+        // sans échantillon, rien à conclure d'un degré : `Snapshot.hot` exige `hasSample` pour la mesure
+        assertEquals(LedMode.IDLE, mode(ready.copy(hasSample = false, actualTempC = 90, lidOpen = true)))
+    }
+
     @Test fun colorsStayInRange() {
         for (m in LedMode.values()) for (t in 0L..5_000L step 37) for (c in listOf(0, 22, 60, 130, 400)) {
             val k = LedLogic.color(m, c, t, 0.0, hot = c >= 60)
