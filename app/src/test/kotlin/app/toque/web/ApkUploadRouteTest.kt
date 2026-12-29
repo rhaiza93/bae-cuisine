@@ -87,9 +87,11 @@ class ApkUploadRouteTest {
 
     /** Comme WebServer : l'en-tête est lu, puis la route lit elle-même le corps. */
     private fun upload(bytes: ByteArray): Response = upload(ByteArrayInputStream(bytes))
+    /** « 100 Continue » envoyés : seulement une fois tous les contrôles passés, juste avant de lire le corps. */
+    private var continues = 0
     private fun upload(input: InputStream): Response {
         val head = HttpParser.readHead(input, "10.0.0.9")!!
-        return router.upload(head, input, null)
+        return router.upload(head, input, null) { continues++ }
     }
 
     private fun json(r: Response) = Json.parse(String(r.body, Charsets.UTF_8)).obj()
@@ -106,6 +108,19 @@ class ApkUploadRouteTest {
         return out.toByteArray()
     }
     private fun files() = dir.listFiles()?.toList().orEmpty()
+
+    /** « 100 Continue » n'invite à envoyer 64 Mo qu'un appareil appairé dont l'envoi sera lu. */
+    @Test fun continueOnlyOnceTheUploadIsAccepted() {
+        upload(raw(apk(), token = null))
+        val t = token()
+        upload(raw(apk(), t, type = "application/octet-stream"))
+        upload(raw(apk(), t, length = (ApkUpload.MAX_BYTES + 1).toString()))
+        assertEquals("aucun refus n'invite à envoyer", 0, continues)
+        assertEquals(202, upload(raw(apk(), t)).status)
+        assertEquals(1, continues)
+        assertEquals("second envoi : 409, sans invitation", 409, upload(raw(apk(), t)).status)
+        assertEquals(1, continues)
+    }
 
     @Test fun nonAppaireRefuse() {
         assertEquals(401, upload(raw(apk(), token = null)).status)

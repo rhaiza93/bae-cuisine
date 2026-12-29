@@ -33,7 +33,8 @@ class ApkUploadRoute(val slot: UploadSlot, private val host: UpdateHost, private
     /** Réponse et ligne de journal (niveau, message), notée par le routeur. */
     class Outcome(val response: Response, val level: Char, val log: String)
 
-    fun receive(head: Head, input: InputStream, device: String, socket: Socket?): Outcome {
+    /** [beforeBody] : appelé une fois tous les contrôles passés, juste avant de lire le corps (« 100 Continue »). */
+    fun receive(head: Head, input: InputStream, device: String, socket: Socket?, beforeBody: () -> Unit = {}): Outcome {
         if (!ApkUpload.typeAccepted(head.header("content-type")))
             return refuse(input, socket, 415, "Envoie le fichier .apk tel quel (type ${ApkUpload.TYPE}).")
         val len = when (val l = ApkUpload.checkLength(head.headers["content-length"])) {
@@ -55,6 +56,7 @@ class ApkUploadRoute(val slot: UploadSlot, private val host: UpdateHost, private
                 return refuse(input, socket, 507, "Pas assez de place sur le robot pour cette mise à jour.")
             }
             socket?.soTimeout = ApkUpload.READ_TIMEOUT_MS
+            beforeBody()
             sha = copy(input, file, len)
         } catch (e: HttpError) {
             file.delete()

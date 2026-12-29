@@ -267,7 +267,9 @@ function fireReminders() {
 
 // ------------------------------------------------------------------ appairage
 let PAIR_CODE = String(crypto.randomInt(0, 1000000)).padStart(6, "0");   // change après 20 échecs (force brute)
-const tokens = new Set();
+// jeton → appareil { id, name, createdAt, lastUsedAt } (Pairing.kt) ; un jeton inutilisé 180 jours ne vaut plus rien
+const tokens = new Map();
+const EXPIRE_DAYS = 180;
 
 // ------------------------------------------------------------------ machine virtuelle
 const machine = { lidOpens: 0, lidOpen: false, bowl: true, weightG: 0, tempC: 22, speed: 0, reverse: false, targetC: 0 };
@@ -474,10 +476,24 @@ function readBody(req) {
     req.on("end", () => { try { resolve(data ? JSON.parse(data) : {}); } catch (_) { resolve({}); } });
   });
 }
-function authed(req) {
+function tokenOf(req) {
   const m = /^Bearer (.+)$/.exec(req.headers.authorization || "");
-  return m && tokens.has(m[1]);
+  return m ? m[1] : null;
 }
+// appareil retiré ou expiré : ses flux en direct se ferment (EventHub.closeDevice)
+function forgetToken(t) {
+  const d = tokens.get(t); if (!d) return;
+  tokens.delete(t);
+  for (const l of [...listeners]) if (l.device === d.id) { listeners.delete(l); l.end(); }
+}
+function knownToken(t) {
+  const d = t && tokens.get(t);
+  if (!d) return false;
+  if (Date.now() - d.lastUsedAt > EXPIRE_DAYS * 86400e3) { forgetToken(t); return false; }
+  d.lastUsedAt = Date.now();
+  return true;
+}
+function authed(req) { return knownToken(tokenOf(req)); }
 
 // ------------------------------------------------------------------ protections
 // En-têtes de sécurité. style-src garde 'unsafe-inline' : les schémas SVG animés portent des attributs style
@@ -585,7 +601,7 @@ async function handle(req, res) {
     const size = url.searchParams.get("s") === "l" ? "l" : "s";
     const local = path.join(THUMBS, id.replace(/[^\w.-]/g, "_") + "-" + size + ".webp");
     if (fs.existsSync(local)) {
-      res.writeHead(200, { "Content-Type": "image/webp", "Cache-Control": "public, max-age=31536000, immutable" });
+      res.writeHead(200, { "Content-Type": "image/webp", "Cache-Control": "public, max-age=86400" });
       return fs.createReadStream(local).pipe(res);
     }
     const r = BY_ID.get(id);
@@ -594,13 +610,31 @@ async function handle(req, res) {
   }
   if (req.method === "GET" && p === "/api/events") {
     // flux en direct : l'état est poussé dès qu'il change (pas d'attente de la prochaine interrogation)
-    // nombre de flux limité (mémoire du robot), et 4 par appareil : un seul appareil ne peut pas bloquer les autres.
     // Refus AVANT le 200 : l'appli voit une vraie erreur et reste en interrogation au lieu d'osciller.
-    let mine = 0; for (const l of listeners) if (l.ip === ip) mine++;
-    if (listeners.size >= 4 || mine >= 2) return send(res, 503, { error: "Trop de flux en direct." });
+    // Jeton en paramètre (?t=…) : EventSource n'envoie pas d'en-tête. Comme EventHub.reserve : 2 flux par appareil,
+    // au-delà son flux le plus ancien (30 s au moins) est fermé ; 4 en tout, au-delà un appairé prend la place d'un
+    // non appairé (même récent), sinon d'un flux ancien ; un non appairé ne ferme qu'un flux non appairé ancien.
+    // Le flux garde l'appareil : le retirer le ferme.
+    const tk = tokenOf(req) || url.searchParams.get("t");
+    const paired = knownToken(tk);
+    const device = paired ? tokens.get(tk).id : null;
+    const now = Date.now(), old = (l) => now - l.at >= 30000, evicted = [];
+    const all = [...listeners];
+    if (all.filter((l) => l.ip === ip).length >= 2) {
+      const e = all.find((l) => l.ip === ip && old(l));
+      if (!e) return send(res, 503, { error: "Trop de flux en direct." });
+      evicted.push(e);
+    }
+    if (all.length - evicted.length >= 4) {
+      const free = (l) => !evicted.includes(l) && !l.paired;
+      const e = paired ? all.find(free) || all.find((l) => !evicted.includes(l) && old(l)) : all.find((l) => free(l) && old(l));
+      if (!e) return send(res, 503, { error: "Trop de flux en direct." });
+      evicted.push(e);
+    }
+    for (const e of evicted) { listeners.delete(e); e.end(); }
     res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", "Connection": "keep-alive", "X-Accel-Buffering": "no" });
-    res.write("retry: 1000\n\n");
-    res.ip = ip; listeners.add(res); pushState(res, true);
+    res.write("retry: 3000\n\n");
+    res.ip = ip; res.paired = paired; res.device = device; res.at = now; listeners.add(res); pushState(res, true);
     req.on("close", () => listeners.delete(res));
     return;
   }
@@ -638,7 +672,8 @@ async function handle(req, res) {
       // salve de 20 échecs : nouveau code (sur le robot : affiché à l'écran), la force brute ne converge plus
       if (++pairFails >= 10) { PAIR_CODE = String(crypto.randomInt(0, 1000000)).padStart(6, "0"); console.log("Trop d'essais d'appairage : nouveau code : " + PAIR_CODE); }
       return send(res, 403, { error: "Code incorrect : regarde l'écran du robot." }); }
-    const t = crypto.randomBytes(24).toString("hex"); tokens.add(t);
+    const t = crypto.randomBytes(24).toString("hex");
+    tokens.set(t, { id: crypto.createHash("sha256").update(t).digest("hex").slice(0, 12), name: updDevice(body.device), createdAt: Date.now(), lastUsedAt: Date.now() });
     console.log("[robot] téléphone appairé : " + (body.device || "inconnu"));
     return send(res, 200, { token: t });
   }
@@ -667,6 +702,17 @@ async function handle(req, res) {
 
   // tout ce qui suit pilote le robot : téléphone appairé obligatoire
   if (!authed(req)) return send(res, 401, { error: "Appaire d'abord ce téléphone avec le code affiché sur le robot." });
+  // --- appareils appairés (Pairing.kt) : liste, retrait d'un autre, « me déconnecter »
+  if (req.method === "GET" && p === "/api/devices") {
+    const me = tokenOf(req);
+    return send(res, 200, { devices: [...tokens].map(([t, d]) => ({ id: d.id, name: d.name, createdAt: d.createdAt, lastUsedAt: d.lastUsedAt, self: t === me })), expireDays: EXPIRE_DAYS });
+  }
+  if (req.method === "POST" && p === "/api/devices/revoke") {
+    const hit = [...tokens].find(([, d]) => d.id === body.id);
+    if (!hit) return send(res, 400, { error: "Appareil inconnu." });
+    forgetToken(hit[0]); return send(res, 200, { ok: true });
+  }
+  if (req.method === "POST" && p === "/api/pair/forget") { forgetToken(tokenOf(req)); return send(res, 200, { ok: true }); }
   // --- journal : lecture filtrée, export texte, réglage de la durée, effacement, erreurs remontées par le téléphone
   if (req.method === "GET" && p === "/api/logs") {
     const min = { I: 0, A: 1, E: 2 }[String(url.searchParams.get("min") || "I").toUpperCase()] || 0;

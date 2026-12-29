@@ -79,3 +79,15 @@ object RootInstall {
         else -> State.RUNNING
     }
 }
+
+/**
+ * **ADB par le Wi-Fi (port 5555) : seulement sur un adbd qui exige une clé autorisée.** Avec
+ * `ro.adb.secure` différent de 1, adbd accepte n'importe quel PC sans lui demander de clé : ouvrir le
+ * port, c'est ouvrir un shell (et `su`) à tout le réseau local. Même règle que le filet d'accueil
+ * (`tools/robot/set-home.sh`) ; l'appli la tient aussi, sans quoi son interrupteur la contournait. Couper le
+ * port reste toujours permis.
+ */
+object AdbWifi {
+    /** [adbSecure] : la valeur lue de `getprop ro.adb.secure` (null si illisible). */
+    fun mayEnable(adbSecure: String?): Boolean = adbSecure?.trim() == "1"
+}

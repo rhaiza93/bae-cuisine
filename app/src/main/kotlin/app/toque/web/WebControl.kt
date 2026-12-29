@@ -37,6 +37,8 @@ object WebControl {
     /** Téléphones appairés (gardés après un redémarrage). */
     fun devices(): List<Pairing.Device> = pairing?.devices() ?: emptyList()
     fun revoke(id: String) { pairing?.revoke(id) }
+    /** Codes faux reçus depuis la dernière ouverture de l'appairage (cf. `Pairing.suspectAttempts`). */
+    val suspectAttempts: Int get() = pairing?.suspectAttempts ?: 0
 
     /** Prévenu (fil principal) à chaque changement d'état ou de code. */
     var onChange: (() -> Unit)? = null
@@ -77,8 +79,9 @@ object WebControl {
         try { onUpdate?.invoke() } catch (_: Throwable) {}
     }
     private val exec = Executors.newSingleThreadExecutor { r -> Thread(r, "toque-web-ctl").apply { isDaemon = true } }
-    private var server: WebServer? = null
+    @Volatile private var server: WebServer? = null
     private var mdns: Mdns? = null
+    private val mdnsLock = Any()
     // écran éteint, Android endort le processeur et le Wi-Fi : le téléphone ne joignait plus le robot. Tant que le
     // serveur tourne, processeur et Wi-Fi restent éveillés (robot sur secteur ; l'écran, lui, s'éteint quand même)
     private var cpuLock: android.os.PowerManager.WakeLock? = null
@@ -198,7 +201,11 @@ object WebControl {
                     app.log.write("web", "serveur de l'appli téléphone démarré sur le port $wanted")
                     try { backend.recipeList() } catch (e: Throwable) { error(app, "recettes", e) }   // liste prête au premier téléphone
                     named = try {
-                        Mdns(app, ip = { addresses().firstOrNull() }) { e -> error(app, "mdns", e) }.also { it.start(); mdns = it }
+                        // rangé sous verrou, et seulement si ce serveur-ci est toujours le bon : un stop() pendant le
+                        // démarrage ne laisse pas de Mdns orphelin (socket et verrou multicast ouverts)
+                        val m = Mdns(app, ip = { addresses().firstOrNull() }) { e -> error(app, "mdns", e) }.also { it.start() }
+                        val kept = synchronized(mdnsLock) { if (server === srv) { mdns = m; true } else false }
+                        if (!kept) { m.stop(); throw IllegalStateException("serveur arrêté pendant le démarrage") }
                         app.log.write("web", "nom sur le Wi-Fi : ${Mdns.NAME}")
                         true
                     } catch (e: Throwable) { error(app, "mdns", e); false }
@@ -223,17 +230,21 @@ object WebControl {
         unsubscribe = null
         backend = null
         cook?.detach()   // la cuisson en cours n'est PAS arrêtée (le même objet est repris au redémarrage)
-        try { mdns?.stop() } catch (_: Throwable) {}
-        mdns = null
         named = false
         stayAwake(app, false)
-        val srv = server ?: return
-        server = null
+        // serveur oublié et Mdns repris sous le même verrou que son rangement au démarrage
+        val (m, old) = synchronized(mdnsLock) { (mdns to server).also { mdns = null; server = null } }
+        try { m?.stop() } catch (_: Throwable) {}
+        val srv = old ?: return
         state = State.OFF
         pairing?.close()
         pairing = null
+        val redirected = port80 && port != 80
+        port80 = false
         exec.execute {
             try { srv.stop() } catch (e: Throwable) { error(app, "arrêt", e) }
+            // la redirection du port 80 part avec le serveur : rien ne reste ouvert vers un port vide
+            if (redirected) try { RootShell.run("iptables -t nat -F BAE 2>/dev/null; echo ok", 10_000) } catch (e: Throwable) { error(app, "port80", e) }
             app.log.write("web", "serveur de l'appli téléphone arrêté")
         }
         notifyChange()
