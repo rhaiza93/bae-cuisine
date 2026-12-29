@@ -299,6 +299,14 @@ class RunScreen(a: MainActivity) : Screen(a) {
 
     override fun knobStart(): View? = buttons.getChildAt(0)
 
+    /** UI-H1 : la rangée de boutons (Pause, Stop…) reste hors du voile des fenêtres. */
+    override fun stopZoneTop(): Int? {
+        if (!::buttons.isInitialized || !buttons.isShown || buttons.height == 0) return null
+        val at = IntArray(2)
+        buttons.getLocationInWindow(at)
+        return at[1] - Ui.u(8)
+    }
+
     /** Anneau de progression. */
     private class Ring(c: Context) : View(c) {
         private var p = 0f

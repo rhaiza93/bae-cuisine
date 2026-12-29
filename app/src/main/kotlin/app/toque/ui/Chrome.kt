@@ -41,6 +41,12 @@ abstract class Screen(val a: MainActivity) {
     open fun onKnobPress(): Boolean = false
     /** Élément encadré en premier au bouton (sinon le premier de l'écran). */
     open fun knobStart(): View? = null
+
+    /**
+     * Haut (dans la fenêtre, en pixels) d'une rangée d'arrêt propre à l'écran, que le voile des
+     * fenêtres ne doit jamais couvrir quand la barre machine est masquée (UI-H1) ; `null` : aucune.
+     */
+    open fun stopZoneTop(): Int? = null
     open fun canLeave(): Boolean = true
 
     private val ticker = Ticker({ r, ms -> mainHandler.postDelayed(r, ms) }, { r -> mainHandler.removeCallbacks(r) })

@@ -196,6 +196,8 @@ class MainActivity : Activity() {
             lastPhase = phase
             keepScreenOn(s.busy || (phase.isNotEmpty() && phase != "done") || s.hot)
             if (current is RunScreen && !s.hasFault) machineBar.visibility = View.GONE
+            // la barre machine apparaît ou disparaît sous une fenêtre ouverte : le voile suit
+            if (overlay.visibility == View.VISIBLE) fitOverlay()
             stack.lastOrNull()?.onSnapshot(s)
         }
         unsubscribeEvents = app.machine.onEvent { e -> onMachineEvent(e) }
@@ -601,9 +603,27 @@ class MainActivity : Activity() {
         overlay.setOnClickListener { if (dismissOnScrim) closeOverlay() }
         card.isClickable = true
         overlay.addView(card, Ui.flp(Ui.u(width), Ui.WRAP, Gravity.CENTER))
+        fitOverlay()
         overlay.visibility = View.VISIBLE
         overlay.alpha = 0f
         overlay.animate().alpha(1f).setDuration(120).start()
+    }
+
+    /**
+     * Le voile des fenêtres s'arrête au-dessus de la barre machine : Pause et Stop restent toujours touchables.
+     * Sur la cuisson guidée la barre est masquée : le voile s'arrête alors au-dessus de la rangée de boutons de
+     * l'écran, qui porte son propre Stop (UI-H1). Une fenêtre qui surgit (rappel, fin de minuteur) ne le cache plus.
+     */
+    private fun fitOverlay() {
+        val lp = overlay.layoutParams as? FrameLayout.LayoutParams ?: return
+        val at = IntArray(2)
+        root.getLocationInWindow(at)
+        val bottom = OverlayInset.bottom(machineBar.visibility == View.VISIBLE, machineBar.height,
+            current?.stopZoneTop(), at[1], root.height)
+        if (lp.bottomMargin != bottom) {
+            lp.bottomMargin = bottom
+            overlay.layoutParams = lp
+        }
     }
 
     fun closeOverlay() {
