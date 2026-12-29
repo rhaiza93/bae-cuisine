@@ -10,6 +10,7 @@ import app.toque.core.i18n.tr
 import app.toque.core.json.list
 import app.toque.core.json.obj
 import app.toque.core.machine.Accessory
+import app.toque.core.protocol.Mcc
 import app.toque.core.machine.Limits
 import app.toque.core.machine.LoadState
 import app.toque.core.machine.SafetyPolicy
@@ -54,6 +55,12 @@ class WebService(
     private val tare: () -> Unit,
     /** Alerte ntfy (titre, message, priorité) ; null : pas d'envoi. */
     private val ntfy: ((String, String, Int) -> Unit)? = null,
+    /**
+     * Degrés que la base pilotée tient (`BoardCodec.boardTemperaturesC`) : la même source que l'écran Manuel
+     * du robot. Le réglage manuel du téléphone n'admet un degré hors de la table de l'application (les 40 °C
+     * du Smart) que s'il y figure. Par défaut la table du Connect.
+     */
+    private val boardTemperatures: () -> List<Int> = { Mcc.TEMPERATURE_LEVELS.toList() },
 ) {
     /**
      * Recette publique de cookomix.com, lue par le robot (le navigateur du téléphone ne peut pas la lire lui-même).
@@ -84,7 +91,8 @@ class WebService(
         "/api/cook" -> cook(b, fromScreen)
         "/api/control" -> control(b)
         "/api/manual" -> manual(b)
-        "/api/tare" -> { tare(); ok() }
+        // Tarer sans bol ne veut rien dire, et personne n'a les yeux sur le robot depuis le téléphone.
+        "/api/tare" -> if (!snapshot().bowlDetected) err(409, tr("Mets le bol en place avant de remettre la balance à zéro."), NO_BOWL) else { tare(); ok() }
         "/api/warm" -> warm(b)
         "/api/reminders" -> {
             val raw = b["reminders"]
@@ -200,7 +208,8 @@ class WebService(
      * couvercle fermé, limites Safety (safe), mixage chaud à confirmer ; MachineController revérifie tout.
      */
     private fun manual(b: Map<String, Any?>): WebBackend.Outcome {
-        val m = when (val x = manualSetting(b)) { is String -> return err(400, x); else -> x as StepMachine }
+        val temps = boardTemperatures()
+        val m = when (val x = manualSetting(b, temps)) { is String -> return err(400, x); else -> x as StepMachine }
         val s = snapshot()
         if (s.lidOpen) return err(409, tr("Ferme le couvercle avant de démarrer."))
         // `Snapshot.hot`, le verdict du contrôleur, et non `actualTempC >= 60` : sur une base qui annonce
@@ -220,7 +229,7 @@ class WebService(
             m.program == StepProgram.KNEAD || m.program == StepProgram.TURBO) && s.hot
         val label = str(b["label"]).take(60)
         val text = label.ifEmpty { tr("Réglage manuel") }
-        if (!RecipeCleaner.safe(Recipe(id = "manuel", title = "manuel", steps = listOf(Step(text, m))))) return err(400, tr("Réglage hors des limites de sécurité du robot."))
+        if (!RecipeCleaner.safe(Recipe(id = "manuel", title = "manuel", steps = listOf(Step(text, m))), TEMPS_OK + temps)) return err(400, tr("Réglage hors des limites de sécurité du robot."))
         // Après `safe` : un réglage hors limites reste un 400, il n'a pas à devenir un 409 de poids.
         if (heats(m)) remoteHeatRefusal(s)?.let { return it }
         // L'étape est marquée chaude (`CookStep.hot`) comme le fait l'analyse d'une recette : l'accord du
@@ -295,7 +304,7 @@ class WebService(
         val min = num(b["minutes"]).let { if (it.isNaN()) 0 else Math.round(it).toInt() }
         if (min !in 5..60) return err(400, tr("Maintien au chaud : de 5 à 60 minutes."))
         val s = snapshot()
-        if (!s.bowlDetected) return err(409, tr("Mets le bol en place."))
+        if (!s.bowlDetected) return err(409, tr("Mets le bol en place."), NO_BOWL)
         if (s.lidOpen) return err(409, tr("Ferme le couvercle avant de démarrer."))
         // Chauffe à vide : la règle commune de `Safety.kt`, qui vaut désormais pour toutes les origines
         // (écran du robot, recettes, programmes) et plus seulement ici. Même statut 409 qu'avant, même
@@ -422,7 +431,7 @@ class WebService(
          * Réglage manuel demandé par le téléphone → réglage machine validé (types et bornes, manualSetting() du
          * simulateur). Renvoie un [StepMachine] ou le message d'erreur. Les règles croisées : RecipeCleaner.safe + Safety.kt.
          */
-        fun manualSetting(b: Map<String, Any?>): Any {
+        fun manualSetting(b: Map<String, Any?>, boardTemps: Collection<Int> = emptyList()): Any {
             val program = str(b["program"])
             if (program == "turbo") {
                 val n = int(b["pulses"])
@@ -444,7 +453,9 @@ class WebService(
             val t = b["tempC"]
             val tempC = if (t == null || t == 0L || t == "" || t == false || t == 0.0) 0.0 else int(t)
             if (!(speed >= 1 && speed <= 10)) return tr("Vitesse de 1 à 10.")
-            if (tempC.isNaN() || tempC.toInt() !in TEMPS_OK) return tr("Température non proposée par le robot.")
+            // [boardTemps] : la table du fil de la base pilotée, qui seule ajoute un degré à celle de
+            // l'application (les 40 °C du Smart). Rien n'est admis qu'aucune des deux ne contienne.
+            if (tempC.isNaN() || (tempC.toInt() !in TEMPS_OK && tempC.toInt() !in boardTemps)) return tr("Température non proposée par le robot.")
             return StepMachine(StepProgram.MANUAL, seconds = sec, speed = speed.toInt(), tempC = tempC.toInt(), reverse = truthy(b["reverse"]),
                 accessory = if (b["accessory"] == "whisk") Accessory.WHISK else Accessory.BLADE)
         }
@@ -455,6 +466,8 @@ class WebService(
          * Distinct de `SafetyPolicy.DRY_HEAT`, qui affirme le bol vide, mesure à l'appui.
          */
         const val WEIGHT_UNSUPERVISED = "weight_unsupervised"
+        /** Bol absent : la page peut le dire dans sa langue. */
+        const val NO_BOWL = "no_bowl"
 
         /** [code] : raison lisible par la page, en plus du message. Absent quand il n'y en a pas. */
         fun err(status: Int, msg: String, code: String? = null) = WebBackend.Outcome(

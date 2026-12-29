@@ -57,7 +57,8 @@ class WebCook(private val app: ToqueApp, publish: (String) -> Unit) {
     }
 
     val service = WebService(engine, recipes, UserStore(File(app.filesDir, "web-donnees.json"), asyncWrites = true),
-        snapshot = { app.machine.snapshot }, tare = { main.post { app.machine.tare() } }, ntfy = ::ntfy)
+        snapshot = { app.machine.snapshot }, tare = { main.post { app.machine.tare() } }, ntfy = ::ntfy,
+        boardTemperatures = { app.codec.boardTemperaturesC })
 
     @Volatile private var running = false
     private var profileRev = -1L
@@ -93,7 +94,8 @@ class WebCook(private val app: ToqueApp, publish: (String) -> Unit) {
         start()
     }
 
-    fun state(): Map<String, Any?> = StateJson.state(app.machine.snapshot, engine.view(), service.store.rev, app.prefs.requireReview)
+    fun state(): Map<String, Any?> = StateJson.state(app.machine.snapshot, engine.view(), service.store.rev,
+        boardTemps = app.codec.boardTemperaturesC, reviewImported = app.prefs.requireReview)
 
     private var savedAt = 0L
     private var savedId = ""

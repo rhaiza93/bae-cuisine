@@ -129,6 +129,8 @@
   const stopsLabel = (r) => r.stops === 0 ? T("Tout seul") : r.stops === 1 ? T("1 arrêt") : T("{0} arrêts", r.stops);
 
   // ------------------------------------------------------------------ API
+  // refus que le robot accompagne d'un code : dits dans la langue de la page, pas celle du robot
+  const CODE_TEXT = { no_bowl: "Mets le bol en place." };
   const api = {
     base: "",
     token: store.get("token"),
@@ -142,7 +144,7 @@
       let data = null;
       try { data = await res.json(); } catch (_) {}
       if (res.status === 401) { api.token = null; store.set("token", null); const err = new Error((data && data.error) || T("Appairage nécessaire")); err.auth = true; throw err; }
-      if (!res.ok) { const err = new Error((data && data.error) || T("Erreur {0}", res.status)); err.status = res.status; err.data = data; throw err; }
+      if (!res.ok) { const err = new Error((data && data.code && CODE_TEXT[data.code] && T(CODE_TEXT[data.code])) || (data && data.error) || T("Erreur {0}", res.status)); err.status = res.status; err.data = data; throw err; }
       return data;
     },
     get: (p) => api.call("GET", p),
@@ -2157,6 +2159,13 @@
   // ------------------------------------------------------------------ ROBOT : mode manuel (quand aucune recette ne tourne)
   // ⚠ Pilote moteur et chauffe. Les limites ci-dessous reprennent Safety.kt ; le robot (et le simulateur) les revérifient.
   const TEMPS = [0, 37, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100, 105, 110, 115, 120, 125, 130];
+  // Les crans que la base de CE robot tient (machine.temps, la même source que l'écran Manuel du robot) :
+  // le Smart y ajoute 40 °C. Seuls les degrés de cette table s'ajoutent à TEMPS, jamais un degré inventé ici,
+  // et le robot revérifie (WebService.manualSetting). Sans machine.temps (robot plus ancien), TEMPS seule.
+  function boardTemps(m) {
+    const t = m && Array.isArray(m.temps) ? m.temps.filter((x) => Number.isInteger(x) && x >= 0 && x <= 130) : [];
+    return Array.from(new Set(TEMPS.concat(t))).sort((a, b) => a - b);
+  }
   // Les fonctions du Monsieur Cuisine d'origine, avec leurs noms : rien n'est changé à leur fonctionnement.
   const PROGRAMS = [
     { label: "Manuel", sub: "vitesse, température, durée, sens", set: { program: "manuel", seconds: 60, speed: 3, tempC: 0 } },
@@ -2230,7 +2239,7 @@
   };
   const icoSvg = (paths) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths + "</svg>";
   function pageManual(m) {
-    const lv = liveValues(m), net = Math.max(0, m.weightG - (m.tareG || 0));
+    const lv = liveValues(m);
     // Le « 0 » ne touche plus aux deux pesées du bol vide : c'est un décalage logiciel côté robot.
     const tare = async () => { try { await api.post("/api/tare"); toast(T("Balance remise à zéro")); } catch (e) { if (e.auth) pairSheet(); else toast(e.message); } };
     // écran du robot éteint (refusé pendant une cuisson) ; son bouton rotatif le rallume
@@ -2251,8 +2260,14 @@
       h("section", { class: "rb-live", "aria-label": T("État du robot") },
         gauge(LV_IC.temp, T("Bol"), h("b", { class: "num", "data-v": "temp" }, lv.temp)),
         gauge(LV_IC.speed, T("Vitesse"), h("b", { class: "num", "data-v": "speed" }, lv.speed)),
-        gauge(LV_IC.scale, T("Balance"), h("b", { class: "num" }, h("span", { "data-v": "net" }, net), " g"),
+        gauge(LV_IC.scale, T("Balance"), h("b", { class: "num" }, h("span", { "data-v": "net" }, lv.net)),
           h("button", { class: "rb-zero", onclick: tare, "aria-label": T("Remettre la balance à zéro") }, "0"))),
+      // Le « — » de la balance ressemble à une panne tant que rien ne l'explique : le robot publie
+      // emptyBowlRefsMissing, l'écran du robot le dit déjà, cette page le dit aussi.
+      m.emptyBowlRefsMissing ? h("p", { class: "note warn" }, T("La balance ne peut pas encore donner de poids : le bol vide n'a jamais été pesé. Sur le robot, Robot › Entretien › « Peser le bol vide » (deux pesées : sans le couvercle, puis avec).")) : null,
+      // Référence de bol vide contredite (le net lu est franchement négatif) : le poids est inconnu tant
+      // que les deux pesées ne sont pas refaites.
+      !m.emptyBowlRefsMissing && m.scaleReferenceDoubtful ? h("p", { class: "note warn" }, T("Poids douteux : la balance lit moins que le bol vide pesé. Sur le robot, Robot › Entretien › « Peser le bol vide » pour refaire les deux pesées.")) : null,
       h("section", { class: "rb-fns", "aria-label": T("Fonctions du robot") },
         PROGRAMS.map((p) => tile(p.set.program, T(SHORT[p.set.program] || p.label), T(p.sub), { onclick: () => manualSheet(p.label, p.set) })),
         tile("nettoyer", T("Nettoyer"), T("pas à pas, avec schémas"), { href: "#nettoyage" })),
@@ -2394,7 +2409,9 @@
       // chaud, en revanche, il reste refusé sec plus bas — un chiffre ne se confirme pas.
       const hotBlend = (((s.program === "manuel" && !s.tempC && s.speed >= 4) || s.program === "petrir") && !!st.hot)
         || (s.program === "turbo" && !!st.hot && st.tempKnown === false);
-      const bowlIs = st.tempKnown !== false ? "Le bol est encore à " + st.tempC + " °C. " : "Le bol est présumé chaud : cette base ne mesure pas sa température. ";
+      const bowlIs = st.tempKnown !== false ? T("Le bol est encore à {0} °C. ", st.tempC) : T("Le bol est présumé chaud : cette base ne mesure pas sa température. ");
+      // la présomption ne se lève que sur le robot, où l'on voit dans le bol : la page dit où
+      const notHotWhere = st.tempKnown === false ? T("Bol vidé ? Dis-le sur le robot : Robot › Entretien › « Le bol n'est pas chaud ». ") : "";
       const rows = [];
       if (s.program === "turbo") {
         rows.push(h("div", { class: "mrow" }, h("span", null, T("Impulsions")), h("div", { class: "stepper" },
@@ -2409,7 +2426,8 @@
       if (s.program === "manuel") {
         // les trois réglages du Monsieur Cuisine côte à côte : + au-dessus, − en dessous, rien à faire glisser.
         // La vitesse s'arrête d'elle-même à la limite de sécurité (3 en chauffant ou lame à l'envers, 4 avec le fouet).
-        const ti = Math.max(0, TEMPS.indexOf(s.tempC));
+        const temps = boardTemps(st);
+        const ti = Math.max(0, temps.indexOf(s.tempC));
         const vmax = s.tempC > 0 || s.reverse ? 3 : s.accessory === "whisk" ? 4 : 10;
         const dial = (name, val, sub, cls, minus, plus, canMinus, canPlus) => h("div", { class: "dial " + (cls || ""), role: "group", "aria-label": name },
           h("span", { class: "dl" }, name),
@@ -2418,7 +2436,7 @@
           h("button", { class: "dp", "aria-label": T("{0} : moins", name), disabled: !canMinus, onclick: minus }, "−"));
         rows.push(h("div", { class: "dials" },
           dial(T("Temps"), s.seconds < 60 ? String(s.seconds) : Math.floor(s.seconds / 60) + ":" + String(s.seconds % 60).padStart(2, "0"), s.seconds < 60 ? T("secondes") : T("minutes"), "", () => { cur.seconds = stepSec(cur.seconds, -1); draw(); }, () => { cur.seconds = stepSec(cur.seconds, 1); draw(); }, s.seconds > 5, s.seconds < 99 * 60),
-          dial(T("Température"), s.tempC ? s.tempC + "°" : T("Froid"), s.tempC ? "°C" : T("sans chauffer"), "hot", () => { cur.tempC = TEMPS[Math.max(0, ti - 1)]; draw(); }, () => { cur.tempC = TEMPS[Math.min(TEMPS.length - 1, ti + 1)]; draw(); }, ti > 0, ti < TEMPS.length - 1),
+          dial(T("Température"), s.tempC ? s.tempC + "°" : T("Froid"), s.tempC ? "°C" : T("sans chauffer"), "hot", () => { cur.tempC = temps[Math.max(0, ti - 1)]; draw(); }, () => { cur.tempC = temps[Math.min(temps.length - 1, ti + 1)]; draw(); }, ti > 0, ti < temps.length - 1),
           dial(T("Vitesse"), (s.reverse ? "↺ " : "") + s.speed, s.speed <= 3 ? T("mélanger") : s.speed <= 6 ? T("hacher") : T("mixer fin"), "", () => { cur.speed = Math.max(1, s.speed - 1); draw(); }, () => { cur.speed = Math.min(vmax, s.speed + 1); draw(); }, s.speed > 1, s.speed < vmax)));
         rows.push(h("div", { class: "chips wrap quickdur" }, [30, 60, 300, 600].map((v) => h("button", { class: "chip", "aria-pressed": String(s.seconds === v), onclick: () => { cur.seconds = v; draw(); } }, durTxt(v)))));
         rows.push(h("div", { class: "opts" },
@@ -2429,7 +2447,7 @@
       }
       if (hotBlend) rows.push(h("label", { class: "toggle", for: "mhot" }, hot, h("span", null,
         h("b", null, s.program === "turbo" ? T("J'autorise le Turbo sur un bol peut-être chaud. ") : T("J'autorise le mixage chaud. ")),
-        h("span", { class: "muted" }, bowlIs + T("Bouchon du couvercle en place.")))));
+        h("span", { class: "muted" }, bowlIs + notHotWhere + T("Bouchon du couvercle en place.")))));
       fillEl(body,
         h("div", { class: "ill mid", html: Guide.sceneSvg(kindOf(s), infoOf(s)) }),
         s.program === "manuel" ? null : h("p", { class: "plain-big" }, s.program === "turbo" ? T(s.pulses > 1 ? "Le robot donne {0} coups de Turbo (lame à fond, une seconde chacun)." : "Le robot donne {0} coup de Turbo (lame à fond, une seconde chacun).", s.pulses) : Guide.describe(s)),
@@ -2627,7 +2645,10 @@
         h("div", { class: "bigring", "data-v": "ring", style: { "--p": p } }, h("div", null, h("b", { class: "num", "data-v": "remain" }, clock(run.remainingMs)), h("span", { class: "muted small" }, T("restant")))),
         h("button", { class: "btn ghost", onclick: control("added") }, T("Passer")));
     } else if (ph === "paused") {
-      addTo(box, h("span", { class: "eyebrow" }, T("En pause")), h("div", { class: "what" }, runText), live);
+      // La raison de la pause, telle que le moteur la donne (« En attente : touche Reprendre… », couvercle
+      // ouvert, contenu chaud…) : sans elle, une étape retenue ressemblait à une pause demandée.
+      addTo(box, h("span", { class: "eyebrow" }, T("En pause")), h("div", { class: "what" }, runText),
+        run.message ? h("p", { class: "note warn", "aria-live": "polite" }, run.message) : null, live);
       bar = h("div", { class: "cta-bar" }, h("div", { class: "inner two" }, h("button", { class: "btn danger big", onclick: confirmStop }, svg(ICON.stop), T("Stop")), h("button", { class: "btn primary big", onclick: control("resume") }, svg(ICON.play), T("Reprendre"))));
     } else if (ph === "done") {
       // recette d'un batch : on enchaîne sur la suivante (consigne de bol comprise)
@@ -2745,8 +2766,16 @@
 
   // ------------------------------------------------------------------ suivi du robot en direct
   function liveValues(m) {
-    return { temp: m.tempC + "°", speed: m.speed ? (m.reverse ? "↺ " : "") + m.speed : "—",
-      weight: dec((m.weightG / 1000).toFixed(m.weightG < 10000 ? 2 : 1)) + " kg" };
+    // Jamais de chiffre faux dans une jauge en direct. Le robot dit lui-même ce qu'il ne sait pas :
+    // tempKnown faux = la base renvoie 0 °C sans mesurer (bol possiblement bouillant), weightKnown
+    // faux = la référence de bol vide n'a pas été relevée. Dans ces cas : « — », pas « 0 ».
+    const tempKnown = m.tempKnown !== false, weightKnown = m.weightKnown !== false;
+    return { temp: tempKnown ? m.tempC + "°" : (m.contentMayBeHot ? T("chaud ?") : "—"),
+      speed: m.speed ? (m.reverse ? "↺ " : "") + m.speed : "—",
+      weight: weightKnown ? dec((m.weightG / 1000).toFixed(m.weightG < 10000 ? 2 : 1)) + " kg" : "—",
+      // jauge « Balance » de la page Robot, celle du bouton Zéro : l'unité est DANS la chaîne,
+      // pour qu'un poids inconnu s'écrive « — » et non « — g »
+      net: weightKnown ? Math.max(0, m.weightG - (m.tareG || 0)) + " g" : "—" };
   }
   // la page Cuisson n'est reconstruite que si sa structure change (phase, étape, couvercle…) ;
   // le reste du temps seuls les chiffres bougent : aucun saut, aucun clignotement
@@ -2754,14 +2783,16 @@
     const st = S.robot; if (!S.online || !st) return "off";
     const m = st.machine, r = st.run;
     const okW = r && r.add && r.add.grams ? Math.max(0, m.weightG - r.add.startWeight) >= r.add.grams * 0.95 : null;
-    return [m.ready, m.bowl, m.lidOpen, m.message, r && r.phase, r && r.step, r && r.lidCycled, r && r.text, r && r.origText, !!S.showOrigCook, r && !!r.nextStop, okW, r && r.message].join("|");
+    // weightKnown, emptyBowlRefsMissing et scaleReferenceDoubtful : la page Robot (pageManual) explique le « — »
+    // de la balance ; sans eux dans la clé, ce rappel n'apparaîtrait ou ne disparaîtrait qu'avec un autre changement
+    return [m.ready, m.bowl, m.lidOpen, m.message, m.weightKnown, m.emptyBowlRefsMissing, m.scaleReferenceDoubtful, r && r.phase, r && r.step, r && r.lidCycled, r && r.text, r && r.origText, !!S.showOrigCook, r && !!r.nextStop, okW, r && r.message].join("|");
   }
   function updateCookLive() {
     const st = S.robot; if (!st) return;
     const set = (k, v) => view.querySelectorAll('[data-v="' + k + '"]').forEach((el) => { if (el.textContent !== String(v)) el.textContent = v; });
     const lv = liveValues(st.machine);
     set("temp", lv.temp); set("speed", lv.speed); set("weight", lv.weight);
-    set("net", Math.max(0, st.machine.weightG - (st.machine.tareG || 0)));
+    set("net", lv.net);
     const run = st.run; if (!run) return;
     const p = run.phase === "countdown" ? 100 - (run.countdown / 5) * 100 : run.stepMs ? Math.round(100 * (1 - run.remainingMs / run.stepMs)) : 0;
     view.querySelectorAll('[data-v="ring"]').forEach((el) => el.style.setProperty("--p", p));

@@ -108,7 +108,8 @@ class RobotBackend(private val app: ToqueApp, private val cook: WebCook) : WebBa
         null
     }
 
-    override fun state(): Map<String, Any?> = StateJson.state(snapshot, cook.engine.view(), cook.service.store.rev, app.prefs.requireReview)
+    override fun state(): Map<String, Any?> = StateJson.state(snapshot, cook.engine.view(), cook.service.store.rev,
+        boardTemps = app.codec.boardTemperaturesC, reviewImported = app.prefs.requireReview)
 
     override fun command(path: String, body: Map<String, Any?>): WebBackend.Outcome? {
         val refused = try { phoneStart.gate(path, body) } catch (e: Throwable) {

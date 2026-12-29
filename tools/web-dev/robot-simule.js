@@ -302,6 +302,8 @@ function machineState() {
     link: "ok", ready, lidOpen: machine.lidOpen, bowl: machine.bowl, weightG: Math.round(machine.weightG),
     tempC: Math.round(machine.tempC), speed: machine.speed, reverse: machine.reverse, tareG: Math.round(machine.tareG || 0),
     message: !machine.bowl ? "Bol absent" : run ? "Cuisson en cours" : "",
+    // comme StateJson : la balance de référence n'est jamais douteuse ici, et les crans de la carte sont ceux de la table de l'appli (pas de 40 °C, comme un Connect)
+    scaleReferenceDoubtful: false, temps: TEMPS_OK,
   };
 }
 
@@ -912,7 +914,7 @@ async function handle(req, res) {
   if (req.method === "POST" && p === "/api/warm") {
     const min = Math.round(Number(body.minutes));
     if (!(min >= 5 && min <= 60)) return send(res, 400, { error: "Maintien au chaud : de 5 à 60 minutes." });
-    if (!machine.bowl) return send(res, 409, { error: "Mets le bol en place." });
+    if (!machine.bowl) return send(res, 409, { error: "Mets le bol en place.", code: "no_bowl" });
     if (machine.lidOpen) return send(res, 409, { error: "Ferme le couvercle avant de démarrer." });
     if (machine.weightG - (machine.tareG || 0) < 150) return send(res, 409, { error: "Le bol semble vide : pas de chauffe à vide (150 g minimum)." });
     const r = { id: "manuel", title: "Maintien au chaud · 60 °C", steps: [{ text: "Maintien au chaud à 60 °C", machine: { program: "manuel", seconds: min * 60, speed: 1, tempC: 60, reverse: true, accessory: "blade", pulses: 0 }, stop: "auto" }], ingredients: [], hotBlend: false };
@@ -921,6 +923,7 @@ async function handle(req, res) {
     return err ? send(res, 409, { error: err }) : send(res, 200, { ok: true });
   }
   if (req.method === "POST" && p === "/api/tare") {
+    if (!machine.bowl) return send(res, 409, { error: "Mets le bol en place avant de remettre la balance à zéro.", code: "no_bowl" });
     machine.tareG = machine.weightG;
     return send(res, 200, { ok: true });
   }

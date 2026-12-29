@@ -285,6 +285,40 @@ class CookRoutesTest {
         assertEquals(200, post("/api/manual", chauffe, t).status)
     }
 
+    /**
+     * Les 40 °C du Smart depuis le téléphone : admis **seulement** quand la base pilotée les tient (sa table
+     * du fil, la même source que l'écran Manuel du robot), et publiés dans l'état pour que la page les offre.
+     */
+    @Test fun fortyDegreesOnlyWhereTheBoardHasThem() {
+        val t = token()
+        val tiedir = "{\"program\":\"manuel\",\"seconds\":60,\"speed\":1,\"tempC\":40}"
+        snap = snap.copy(weightG = 600, netLoadG = 600); engine.tick(0, snap)
+        // Connect (table par défaut) : pas de cran 40, refusé comme 42.
+        assertEquals("Température non proposée par le robot.", json(post("/api/manual", tiedir, t))["error"])
+        assertNull(StateJson.machine(snap)["temps"])
+        // Smart : sa table a 40 °C, la route l'admet et la cuisson part avec ce réglage.
+        val smartTemps = app.toque.core.protocol.SmartCodec().boardTemperaturesC
+        val smart = WebService(engine, store, UserStore(File(dir, "web-smart.json")), { snap }, { tares++ }, boardTemperatures = { smartTemps })
+        assertEquals(null, smart.command("/api/manual", Json.parse(tiedir).obj())!!.error)
+        assertEquals(40L, (engine.view()!!["setting"].obj()["tempC"] as Number).toLong())
+        assertEquals(smartTemps, StateJson.machine(snap, boardTemps = smartTemps)["temps"])
+        // Rien d'inventé : un degré qu'aucune table ne contient reste refusé, même sur le Smart.
+        engine.control("stop", null)
+        assertEquals("Température non proposée par le robot.", smart.command("/api/manual", Json.parse(tiedir.replace("40", "42")).obj())!!.error)
+    }
+
+    /** Tarer sans bol ne veut rien dire, et le téléphone ne voit pas le robot : la route refuse, avec un code. */
+    @Test fun tareRefusedWithoutTheBowl() {
+        val t = token()
+        snap = snap.copy(bowlDetected = false); engine.tick(0, snap)
+        val r = post("/api/tare", "{}", t)
+        assertEquals(409, r.status)
+        assertEquals("la page peut le dire dans sa langue", WebService.NO_BOWL, json(r)["code"])
+        assertEquals(0, tares)
+        // le maintien au chaud aussi donne le code
+        assertEquals(WebService.NO_BOWL, json(post("/api/warm", "{\"minutes\":10}", t))["code"])
+    }
+
     @Test fun manualIsValidatedThenRunsThroughTheEngine() {
         val t = token()
         assertEquals("Vitesse de 1 à 10.", json(post("/api/manual", "{\"program\":\"manuel\",\"seconds\":10,\"speed\":11}", t))["error"])

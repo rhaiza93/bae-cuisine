@@ -56,7 +56,12 @@ interface Journal {
 
 /** État machine pour le téléphone : même forme que machineState() du simulateur. */
 object StateJson {
-    fun machine(s: Snapshot, cooking: Boolean = false): Map<String, Any?> {
+    /**
+     * [boardTemps] : degrés que la base pilotée tient (`BoardCodec.boardTemperaturesC`), publiés pour que la
+     * page propose les mêmes crans que l'écran Manuel du robot (les 40 °C du Smart) ; null : la page garde sa
+     * table (celle du Connect).
+     */
+    fun machine(s: Snapshot, cooking: Boolean = false, boardTemps: List<Int>? = null): Map<String, Any?> {
         val bowl = !s.hasSample || s.bowlDetected
         val message = when {
             s.link != LinkState.READY -> when (s.link) {
@@ -69,7 +74,7 @@ object StateJson {
             s.busy || cooking -> tr("Cuisson en cours")
             else -> ""
         }
-        return linkedMapOf(
+        return linkedMapOf<String, Any?>(
             "link" to if (s.link == LinkState.READY) "ok" else s.link.name.lowercase(),
             "ready" to (s.ready && !s.busy && !cooking && bowl),
             "lidOpen" to s.lidOpen, "bowl" to bowl,
@@ -96,16 +101,21 @@ object StateJson {
             // Et quand elles manquent, la page explique le « — » de la balance au lieu de le laisser
             // passer pour une panne — ce que le propriétaire a cru. L'écran du robot le dit déjà.
             "emptyBowlRefsMissing" to s.emptyBowlRefsMissing,
+            // Référence de bol vide contredite par la lecture (net franchement négatif) : le poids est
+            // inconnu, et la page propose de repeser le bol vide sur le robot.
+            "scaleReferenceDoubtful" to s.scaleReferenceDoubtful,
             "speed" to s.speedLevel, "reverse" to (s.busy && s.jobReverse), "tareG" to 0, "message" to message,
-        )
+        ).apply { if (boardTemps != null) put("temps", boardTemps) }
     }
 
     /**
      * [run] : vue de la cuisson autonome (CookEngine.view()), null sans cuisson ; [rev] : révision des données
-     * partagées ; [reviewImported] : ce robot demande la vérification des réglages importés (sinon le téléphone n'en
-     * parle pas, parce que le robot ne la demandera pas non plus).
+     * partagées ; [boardTemps] : crans de température de la carte du robot ; [reviewImported] : ce robot demande la
+     * vérification des réglages importés (sinon le téléphone n'en parle pas, parce que le robot ne la demandera pas
+     * non plus).
      */
-    fun state(s: Snapshot, run: Map<String, Any?>? = null, rev: Long = 1, reviewImported: Boolean = false): Map<String, Any?> =
-        linkedMapOf("machine" to machine(s, run != null && run["phase"] != "done" && run["phase"] != "stopped"), "run" to run, "rev" to rev,
+    fun state(s: Snapshot, run: Map<String, Any?>? = null, rev: Long = 1, boardTemps: List<Int>? = null,
+              reviewImported: Boolean = false): Map<String, Any?> =
+        linkedMapOf("machine" to machine(s, run != null && run["phase"] != "done" && run["phase"] != "stopped", boardTemps), "run" to run, "rev" to rev,
             "reviewImported" to reviewImported)
 }
