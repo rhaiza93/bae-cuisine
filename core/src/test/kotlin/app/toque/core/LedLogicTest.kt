@@ -157,6 +157,26 @@ class LedLogicTest {
         assertEquals(app.toque.core.machine.RingLeds.RGB, app.toque.core.machine.RingLeds.of(null))
     }
 
+    @Test fun theRingTypeCanBeForcedWhenTheBoardGuessIsWrong() {
+        val auto = app.toque.core.machine.RingLedsChoice.AUTO
+        val rgbChoice = app.toque.core.machine.RingLedsChoice.RGB
+        val rgwChoice = app.toque.core.machine.RingLedsChoice.RGW
+        // par défaut on suit la carte, comme avant
+        assertEquals(app.toque.core.machine.RingLeds.RGB, auto.resolve(app.toque.core.machine.BoardModel.CONNECT))
+        assertEquals(app.toque.core.machine.RingLeds.RGW, auto.resolve(app.toque.core.machine.BoardModel.SMART))
+        assertEquals(app.toque.core.machine.RingLeds.RGB, auto.resolve(null))
+        // l'issue #39 : un Connect dont l'anneau est en réalité RGW, forcé à la main
+        assertEquals(app.toque.core.machine.RingLeds.RGW, rgwChoice.resolve(app.toque.core.machine.BoardModel.CONNECT))
+        assertEquals(app.toque.core.machine.RingLeds.RGW, rgwChoice.resolve(null))
+        // et l'inverse : un Smart dont l'anneau serait RGB
+        assertEquals(app.toque.core.machine.RingLeds.RGB, rgbChoice.resolve(app.toque.core.machine.BoardModel.SMART))
+        // lecture du réglage : inconnu ou absent → automatique
+        assertEquals(auto, app.toque.core.machine.RingLedsChoice.of(null))
+        assertEquals(auto, app.toque.core.machine.RingLedsChoice.of("n'importe quoi"))
+        assertEquals(rgwChoice, app.toque.core.machine.RingLedsChoice.of("RGW"))
+        assertEquals(rgbChoice, app.toque.core.machine.RingLedsChoice.of("RGB"))
+    }
+
     @Test fun aLowIntensityKeepsTheHueOnTheSmart() {
         // braise à 10 % : le vert 2 ne doit pas tomber à 0 (sinon rouge pur)
         val c = LedLogic.color(LedMode.IDLE, 20, 0, 0.0, hot = false, theme = theme(app.toque.core.machine.IdleColor.EMBER, 10), leds = rgw)

@@ -8,7 +8,6 @@ import app.toque.core.machine.LedLogic
 import app.toque.core.machine.LedMode
 import app.toque.core.machine.Limits
 import app.toque.core.machine.Rgb
-import app.toque.core.machine.RingLeds
 import app.toque.core.machine.Snapshot
 import app.toque.web.WebControl
 import java.io.OutputStream
@@ -109,7 +108,7 @@ class LedRing(private val app: ToqueApp) {
                 snapshot.hasSample && snapshot.actualTempC >= Limits.HOT_C)
         }
         val theme = app.prefs.ringTheme
-        show(LedLogic.color(mode, snapshot.actualTempC, now, ratio ?: 0.0, snapshot.hot, theme, RingLeds.of(app.boardModel)))
+        show(LedLogic.color(mode, snapshot.actualTempC, now, ratio ?: 0.0, snapshot.hot, theme, app.prefs.ringLeds.resolve(app.boardModel)))
         return if (mode == LedMode.TOUCH) 120L
         else if (mode == LedMode.IDLE && !LedLogic.stillIdle(theme)) 150L
         else if (LedLogic.still(mode)) 700L else 100L

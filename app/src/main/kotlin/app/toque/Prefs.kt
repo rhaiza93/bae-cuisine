@@ -250,6 +250,16 @@ class Prefs(context: Context) {
             p.edit().putBoolean("screenSleepSet", v).apply()
         }
 
+    /**
+     * Type de l'anneau lumineux choisi par la personne : automatique (selon la carte) ou imposé RGB/RGW.
+     * Pour les robots dont le câblage des LED ne correspond pas au modèle reconnu (issue #39).
+     */
+    var ringLeds: app.toque.core.machine.RingLedsChoice
+        get() = app.toque.core.machine.RingLedsChoice.of(p.getString("ringLeds", null))
+        set(v) {
+            p.edit().putString("ringLeds", v.name).apply()
+        }
+
     /** Lumière de l'anneau au repos, choisie dans Sons et lumière (le reste de l'anneau ne se choisit pas). */
     var ringTheme: app.toque.core.machine.RingTheme
         get() = app.toque.core.machine.RingTheme(

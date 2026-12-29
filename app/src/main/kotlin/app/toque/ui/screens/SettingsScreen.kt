@@ -20,6 +20,7 @@ import app.toque.core.i18n.tr
 import app.toque.core.i18n.trKey
 import app.toque.core.machine.IdleColor
 import app.toque.core.machine.RingLeds
+import app.toque.core.machine.RingLedsChoice
 import app.toque.core.machine.RingTheme
 import app.toque.core.machine.HomeApp
 import app.toque.core.machine.RootShell
@@ -474,6 +475,16 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
 
     private fun soundSection() {
         val b = section(menu, tr("Sons et lumière"), Icon.Kind.VOLUME)
+        fillSound(b)
+    }
+
+    /**
+     * Contenu de la rubrique Sons et lumière. Séparé de [soundSection] pour pouvoir le reconstruire :
+     * le type d'anneau (RGB/RGW) décide de la palette offerte et de la légende des couleurs, donc en
+     * changer rebâtit toute la rubrique.
+     */
+    private fun fillSound(b: LinearLayout) {
+        b.removeAllViews()
         b.addView(toggle(tr("Sons"), a.prefs.sound) { a.prefs.sound = it })
         stepper(b, tr("Volume"), { "${a.prefs.soundLevel}" }) { d -> a.prefs.soundLevel += d; a.cue(app.toque.ui.Sounds.Cue.WEIGHT) }
         b.addView(toggle(tr("Bruit des touches et du bouton"), a.prefs.soundTouch) { a.prefs.soundTouch = it }, Ui.lp(t = 14))
@@ -483,12 +494,39 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         for ((l, cue) in cues) row.addView(Ui.button(c, l, Ui.Style.SECONDARY, null, height = 50, textSize = 17f) { a.cue(cue) }, Ui.lp(Ui.WRAP, Ui.WRAP, r = 8))
         b.addView(row)
         b.addView(toggle(tr("Anneau lumineux"), a.prefs.ledRing) { a.prefs.ledRing = it }, Ui.lp(t = 22))
+        ringType(b)
         ringColors(b)
         autoSleep(b)
         // l'anneau du Smart n'a pas de bleu : sa LED « bleue » éclaire en blanc (LedLogic, RingLeds.RGW)
-        note(b, if (RingLeds.of(a.app.boardModel) == RingLeds.RGW)
+        note(b, if (a.prefs.ringLeds.resolve(a.app.boardModel) == RingLeds.RGW)
             tr("Blanc pulsé : tourne. Orange à rouge : chauffe. Jaune : à toi. Vert : c'est prêt. Pesée : du blanc au vert, rouge si trop. Éclats blancs : 10 dernières secondes ; quatre éclats rapides : commande du téléphone. Rouge fixe : bol chaud. Rouge clignotant : alerte.")
         else tr("Bleu : tourne. Orange à rouge : chauffe. Jaune : à toi. Vert : c'est prêt. Pesée : du bleu au vert, rouge si trop. Éclats blancs : 10 dernières secondes. Bleu clair : commande du téléphone. Rouge fixe : bol chaud. Rouge clignotant : alerte."))
+    }
+
+    /**
+     * Type d'anneau (RGB / RGW). Normalement déduit de la carte, mais le câblage des LED peut ne pas
+     * correspondre au modèle : un Connect peut avoir un anneau « vert dominant » comme le Smart
+     * (issue #39). En changer rebâtit la rubrique, car la palette et la légende en dépendent.
+     */
+    private fun ringType(b: LinearLayout) {
+        b.addView(Ui.text(c, tr("Type d'anneau"), 16f, Ui.TEXT2), Ui.lp(t = 18, b = 6))
+        val row = Ui.horizontal(c)
+        val labels = mapOf(
+            RingLedsChoice.AUTO to tr("Automatique"),
+            RingLedsChoice.RGB to tr("RVB"),
+            RingLedsChoice.RGW to tr("Vert dominant"))
+        val current = a.prefs.ringLeds
+        for ((k, label) in labels) {
+            row.addView(Ui.toggleChip(c, label, k == current) {
+                if (k != a.prefs.ringLeds) {
+                    a.prefs.ringLeds = k
+                    a.app.led.refresh()
+                    fillSound(b)
+                }
+            }, Ui.lp(Ui.WRAP, Ui.WRAP, r = 8))
+        }
+        b.addView(row, Ui.lp(t = 2))
+        note(b, tr("Si presque toutes les couleurs sortent vertes et que l'intensité change la teinte, l'anneau de ce robot est « vert dominant » : choisis-le ici."))
     }
 
     /**
@@ -502,8 +540,8 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
             IdleColor.MINT to tr("Menthe"), IdleColor.GREEN to tr("Vert"), IdleColor.VIOLET to tr("Violet"),
             IdleColor.PINK to tr("Rose"), IdleColor.WARM_WHITE to tr("Blanc chaud"), IdleColor.WHITE to tr("Blanc"),
             IdleColor.RAINBOW to tr("Arc-en-ciel"), IdleColor.OFF to tr("Éteint"))
-        // seulement ce que l'anneau de ce robot sait montrer (pas de bleu ni de violet sur le Smart)
-        val leds = RingLeds.of(a.app.boardModel)
+        // seulement ce que l'anneau de ce robot sait montrer (pas de bleu ni de violet sur un anneau RGW)
+        val leds = a.prefs.ringLeds.resolve(a.app.boardModel)
         val choices = IdleColor.palette(leds).map { it to (names[it] ?: it.name) }
         val dots = ArrayList<Pair<IdleColor, View>>()
         fun paint() {

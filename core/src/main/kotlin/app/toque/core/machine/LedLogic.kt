@@ -28,6 +28,31 @@ enum class RingLeds {
 }
 
 /**
+ * Type d'anneau **choisi par la personne** (Réglages › Sons et lumière), pour quand la carte ne le dit
+ * pas : le type RGB/RGW est une propriété du **câblage des LED**, indépendante du SoC. Un Monsieur
+ * Cuisine Connect peut avoir un anneau RGW comme le Smart (issue #39 : presque toutes les couleurs
+ * sortaient vertes, l'intensité changeait la teinte — la signature d'un anneau RGW piloté en RGB).
+ *
+ * - [AUTO] : on suit la carte ([RingLeds.of]), le comportement d'avant ce réglage ;
+ * - [RGB], [RGW] : on impose le type, quel que soit le modèle reconnu.
+ */
+enum class RingLedsChoice {
+    AUTO, RGB, RGW;
+
+    /** Le type d'anneau à appliquer vraiment, d'après ce choix et la carte reconnue. */
+    fun resolve(model: BoardModel?): RingLeds = when (this) {
+        AUTO -> RingLeds.of(model)
+        RGB -> RingLeds.RGB
+        RGW -> RingLeds.RGW
+    }
+
+    companion object {
+        /** Lu dans les réglages ; inconnu ou absent : automatique. */
+        fun of(name: String?): RingLedsChoice = values().firstOrNull { it.name == name } ?: AUTO
+    }
+}
+
+/**
  * Couleur de l'anneau **au repos**, choisie par la personne (Réglages › Sons et lumière). Seul le repos se
  * personnalise : les couleurs qui disent quelque chose (bol chaud, alerte, à toi, tourne…) restent fixes,
  * pour qu'on les reconnaisse toujours.
