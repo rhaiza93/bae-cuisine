@@ -9,7 +9,9 @@ import java.io.File
  * l'horloge `elapsedRealtime` (monotone, remise à zéro au démarrage du robot ; jamais l'horloge
  * murale, qui saute de 1970 à aujourd'hui à la mise à l'heure).
  *
- * Deux lecteurs :
+ * Trois lecteurs :
+ * - `app.toque.ui.MainActivity` : à partir de [SAFE_MODE_AT], mode sans échec (sortie de secours
+ *   proposée à l'écran, synchro de nuit suspendue) ;
  * - le gestionnaire de plantage de [ToqueApp] : deux plantages à moins de [RELAUNCH_WINDOW_MS] sur
  *   le même démarrage = une boucle, on ne relance pas ;
  * - `bae-home.sh` (root, filet anti-enfermement écrit par `tools/robot/set-home.sh`) : lit la
@@ -22,6 +24,9 @@ class CrashStreak(private val file: File) {
 
     /** Plantages à la suite depuis la dernière vie saine. */
     val count: Int get() = read().first
+
+    /** L'interface a planté plusieurs fois de suite : on propose la sortie de secours, rien de lourd ne démarre. */
+    val safeMode: Boolean get() = count >= SAFE_MODE_AT
 
     /**
      * Enregistre un plantage survenu à [nowElapsed] (`SystemClock.elapsedRealtime()`).
@@ -65,6 +70,8 @@ class CrashStreak(private val file: File) {
         /** Nom du fichier dans `filesDir` ; `set-home.sh` lit `/data/data/app.toque/files/<FILE>`. */
         const val FILE = "bae-crashes"
         const val RELAUNCH_WINDOW_MS = 10_000L
+        /** Plantages à la suite à partir desquels Bae propose de revenir à l'appli d'origine (le filet agit à 3). */
+        const val SAFE_MODE_AT = 2
         /** Vie sans plantage après laquelle le compteur repart de zéro. */
         const val HEALTHY_AFTER_MS = 180_000L
         /** Vie sans plantage après laquelle Bae écrit le témoin du filet (`bae-alive`). */

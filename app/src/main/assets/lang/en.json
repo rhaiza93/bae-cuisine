@@ -1,5 +1,12 @@
 {
   "_name": "English",
+  "Bae Cuisine a planté plusieurs fois": "Bae Cuisine crashed several times",
+  "L'interface a planté %d fois de suite. Si elle continue, reviens à l'appli d'origine du robot : elle reprend le moteur et redevient l'écran de démarrage. Tu pourras rouvrir Bae Cuisine ensuite.": "The interface crashed %d times in a row. If it keeps crashing, go back to the robot's stock app: it takes the motor back and becomes the startup screen again. You can reopen Bae Cuisine afterwards.",
+  "Retour à l'appli d'origine…": "Going back to the stock app…",
+  "L'appli d'origine de ce robot (%s) n'est pas installée : rien n'a été changé.": "This robot's stock app (%s) is not installed: nothing was changed.",
+  "Le moteur n'a pas pu être rendu à l'appli d'origine (accès root refusé ?) : rien n'a été changé, Bae Cuisine garde la main.": "The motor could not be handed back to the stock app (root access denied?): nothing was changed, Bae Cuisine stays in control.",
+  "L'écran de démarrage n'a pas pu être rendu à l'appli d'origine : rien n'a été changé. %s": "The startup screen could not be handed back to the stock app: nothing was changed. %s",
+  "Retour à l'appli d'origine impossible": "Cannot go back to the stock app",
   "%d ajoutés": "%d added",
   "%d arrêts": "%d stops",
   "%d coups": "%d pulses",

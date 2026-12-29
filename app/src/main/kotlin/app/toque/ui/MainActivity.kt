@@ -34,6 +34,7 @@ import app.toque.core.machine.RootShell
 import app.toque.core.machine.SafetyPolicy
 import app.toque.core.machine.Snapshot
 import app.toque.core.machine.Verdict
+import app.toque.core.machine.VendorReturn
 import app.toque.core.update.ApkUpload
 import app.toque.core.update.UploadSlot
 import app.toque.machine.MachineClient
@@ -133,16 +134,81 @@ class MainActivity : Activity() {
         app.recipes.load()
         SyncService.schedule(this)
         push(HomeScreen(this))
+        val crashes = app.crashes.count
         if (reopenSettings) {
             reopenSettings = false
             push(SettingsScreen(this))
+        } else if (crashes >= CrashStreak.SAFE_MODE_AT && !safeModeShown) {
+            // mode sans échec : la sortie de secours est proposée avant tout le reste
+            safeModeShown = true
+            main.postDelayed({ if (!isFinishing) showSafeMode(crashes) }, 800)
         } else if (savedInstanceState == null && !donationShown &&
-            app.crashes.count == 0 && !prefs.vendorSession
+            crashes == 0 && !prefs.vendorSession
         ) {
             // une fois par démarrage de l'interface : pas après un changement de langue, ni après une relance sur crash,
             // ni au retour de l'appli d'origine (stateNotNeeded : savedInstanceState est toujours null)
             main.postDelayed({ if (!isFinishing && overlay.visibility != View.VISIBLE) { donationShown = true; showDonation() } }, 800)
         }
+    }
+
+    /**
+     * Mode sans échec : l'interface a planté plusieurs fois de suite. Sur ce robot sans bouton, c'est
+     * la sortie de secours à l'écran : revenir à l'appli d'origine (moteur et écran d'accueil rendus),
+     * sans passer par les Réglages, qui peuvent être justement l'écran qui plante.
+     */
+    private fun showSafeMode(crashes: Int) {
+        app.log.write("interface", "mode sans échec : $crashes plantages à la suite")
+        confirm(
+            tr("Bae Cuisine a planté plusieurs fois"),
+            tr("L'interface a planté %d fois de suite. Si elle continue, reviens à l'appli d'origine du robot : elle reprend le moteur et redevient l'écran de démarrage. Tu pourras rouvrir Bae Cuisine ensuite.", crashes),
+            tr("Revenir à l'appli d'origine"), tr("Continuer"), danger = true, dismissOnScrim = false,
+            // la fenêtre surgit d'elle-même : un appui destiné à l'écran d'accueil ne doit rien confirmer
+            armDelayMs = ARM_DELAY_MS,
+        ) { giveBackToVendor() }
+    }
+
+    /**
+     * Retour définitif à l'appli d'origine (Réglages › Appli d'origine, ou mode sans échec).
+     *
+     * Rien n'est dit « fait » sans avoir été constaté : l'ordre et les retours en arrière sont ceux de
+     * [VendorReturn] (appli d'origine installée, moteur rendu et relu, accueil rendu et relu ; au premier
+     * échec, ce qui a été changé est remis et Bae reste en Machine réelle). Seulement ensuite : mode Démo,
+     * plus d'ouverture au démarrage, appli d'origine ouverte.
+     */
+    fun giveBackToVendor() {
+        toast(tr("Retour à l'appli d'origine…"))
+        Thread {
+            val sync = LidlSync(this, prefs, app.recipes, app.log)
+            val problem = VendorReturn.run(object : VendorReturn.Robot {
+                override val stockPackage get() = sync.pkg
+                override fun stockInstalled() = sync.installed()
+                override fun hasMotorService() = sync.components().hardwareService != null
+                override fun setStockMotor(enabled: Boolean) = sync.setVendorHardware(enabled)
+                override fun home() = HomeScreenSetting.current(prefs)
+                override fun giveHomeBack() = HomeScreenSetting.set(this@MainActivity, prefs, false)
+                override fun dropGuard() = HomeScreenSetting.dropGuard()
+            })
+            main.post {
+                if (problem != null) {
+                    app.log.write("appli d'origine", "retour refusé : $problem")
+                    confirm(tr("Retour à l'appli d'origine impossible"), problem, tr("OK"), tr("Fermer")) {}
+                    return@post
+                }
+                app.log.write("appli d'origine", "retour définitif : moteur et démarrage rendus")
+                app.crashes.healthy()
+                prefs.mode = Prefs.Mode.DEMO
+                prefs.bootLaunch = false
+                machine.reconfigure {
+                    Thread {
+                        val launch = sync.components().launch
+                        main.post {
+                            if (launch != null) startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            else toast(tr("Appli d'origine introuvable"), Ui.WARN)
+                        }
+                    }.start()
+                }
+            }
+        }.start()
     }
 
     /** Demande de don à chaque démarrage : QR code PayPal à scanner avec le téléphone (le robot n'a pas de navigateur fiable). */
@@ -904,6 +970,8 @@ class MainActivity : Activity() {
         private var reopenSettings = false
         /** Popup de don déjà montrée dans ce processus (l'Activity peut être recréée plusieurs fois). */
         private var donationShown = false
+        /** Mode sans échec déjà proposé dans ce processus : une seule fois, même si l'Activity est recréée. */
+        private var safeModeShown = false
 
         /** Fenêtre de mise à jour : touchers ignorés pendant ce délai après son apparition. */
         private const val ARM_DELAY_MS = 700L

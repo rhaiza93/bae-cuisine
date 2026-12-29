@@ -1,5 +1,12 @@
 {
   "_name": "Deutsch",
+  "Bae Cuisine a planté plusieurs fois": "Bae Cuisine ist mehrmals abgestürzt",
+  "L'interface a planté %d fois de suite. Si elle continue, reviens à l'appli d'origine du robot : elle reprend le moteur et redevient l'écran de démarrage. Tu pourras rouvrir Bae Cuisine ensuite.": "Die Oberfläche ist %d-mal hintereinander abgestürzt. Wenn das so weitergeht, kehre zur Original-App des Roboters zurück: Sie übernimmt wieder den Motor und wird wieder zum Startbildschirm. Du kannst Bae Cuisine danach wieder öffnen.",
+  "Retour à l'appli d'origine…": "Zurück zur Original-App…",
+  "L'appli d'origine de ce robot (%s) n'est pas installée : rien n'a été changé.": "Die Original-App dieses Roboters (%s) ist nicht installiert: Es wurde nichts geändert.",
+  "Le moteur n'a pas pu être rendu à l'appli d'origine (accès root refusé ?) : rien n'a été changé, Bae Cuisine garde la main.": "Der Motor konnte nicht an die Original-App zurückgegeben werden (Root-Zugriff verweigert?): Es wurde nichts geändert, Bae Cuisine behält die Kontrolle.",
+  "L'écran de démarrage n'a pas pu être rendu à l'appli d'origine : rien n'a été changé. %s": "Der Startbildschirm konnte nicht an die Original-App zurückgegeben werden: Es wurde nichts geändert. %s",
+  "Retour à l'appli d'origine impossible": "Zurück zur Original-App nicht möglich",
   "%d ajoutés": "%d hinzugefügt",
   "%d arrêts": "%d Halte",
   "%d coups": "%d Impulse",

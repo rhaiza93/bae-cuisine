@@ -1,6 +1,7 @@
 package app.toque.recipes
 
 import app.toque.ToqueApp
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -58,10 +59,22 @@ class LidlSync(private val context: Context, private val prefs: Prefs, private v
         return r
     }
 
-    /** Coupe (ou rétablit) l'accès de l'appli d'origine au moteur. */
+    /**
+     * Coupe (ou rétablit) l'accès de l'appli d'origine au moteur. Vrai seulement si l'état **relu** auprès
+     * d'Android est celui demandé : c'est l'état constaté qui fait foi, pas le code rendu par `pm` (un `pm`
+     * qui rend 0 sans rien changer ne passe pas pour un succès).
+     */
     fun setVendorHardware(enabled: Boolean): Boolean {
         val c = components().hardwareService ?: return false
-        return su("pm ${if (enabled) "enable" else "disable"} $pkg/$c").ok
+        su("pm ${if (enabled) "enable" else "disable"} $pkg/$c")
+        val state = try {
+            context.packageManager.getComponentEnabledSetting(ComponentName(pkg, c))
+        } catch (_: Throwable) {
+            return false
+        }
+        val off = state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED ||
+            state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER
+        return off != enabled
     }
 
     fun forceStop() {

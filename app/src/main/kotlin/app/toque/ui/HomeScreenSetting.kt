@@ -70,6 +70,15 @@ object HomeScreenSetting {
         RootShell.run("grep -q $GUARD_MARK $GUARD && echo oui").out.contains("oui")
 
     /**
+     * Retire le filet sans toucher à l'accueil. Seulement quand l'accueil a été **relu** comme celui de
+     * l'appli d'origine (`VendorReturn`) : le filet n'y protège plus rien et rallumerait ADB en Wi-Fi à
+     * chaque démarrage.
+     */
+    fun dropGuard() {
+        RootShell.run("rm -f $GUARD")
+    }
+
+    /**
      * Demande que le robot démarre sur Bae ([on] vrai) ou sur l'appli d'origine de **ce** robot.
      * Renvoie `null` si tout s'est bien passé, sinon le message à montrer.
      *

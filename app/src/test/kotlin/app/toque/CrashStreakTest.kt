@@ -29,6 +29,20 @@ class CrashStreakTest {
         assertEquals(0, s.count)
     }
 
+    /**
+     * Mode sans échec à 2 plantages à la suite : la sortie de secours est proposée à l'écran avant que
+     * le filet (3) ne rende l'accueil de lui-même. Une vie saine en sort.
+     */
+    @Test fun `le mode sans echec commence au deuxieme plantage a la suite`() {
+        val (s, _) = streak()
+        s.record(100_000)
+        assertFalse(s.safeMode)
+        s.record(200_000)
+        assertTrue(s.safeMode)
+        s.healthy()
+        assertFalse(s.safeMode)
+    }
+
     /** bae-home.sh (root, sh) lit la première ligne : un nombre seul, rien d'autre. */
     @Test fun `la premiere ligne est le compteur seul, lisible par le script`() {
         val (s, f) = streak()

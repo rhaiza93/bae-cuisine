@@ -1,6 +1,5 @@
 package app.toque.ui.screens
 
-import android.content.Intent
 import android.graphics.drawable.ColorDrawable
 import android.text.InputType
 import android.util.TypedValue
@@ -463,6 +462,8 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
                 // démarrage). Le couper est la sémantique de « revenir définitivement à l'appli
                 // d'origine », qui, elle, passe par une confirmation.
                 if (problem == null && on) a.prefs.bootLaunch = true
+                // l'utilisateur vient de naviguer jusqu'ici et de réussir : l'interface vit, la série repart de zéro
+                if (problem == null && on) a.app.crashes.healthy()
                 if (problem != null) a.toast(problem, Ui.WARN)
                 else if (on) a.toast(tr("Le robot démarrera sur Bae Cuisine."), Ui.OK)
                 else a.toast(tr("Le robot démarrera sur l'appli d'origine."), Ui.OK)
@@ -841,21 +842,7 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
             tr("Bae Cuisine libère le moteur, rend l'accès à l'appli Monsieur Cuisine d'origine et passe en mode Démo. " +
                 "Bae Cuisine ne s'ouvrira plus au démarrage du robot."),
             tr("Revenir"),
-        ) {
-            a.prefs.mode = Prefs.Mode.DEMO
-            a.prefs.bootLaunch = false
-            a.machine.reconfigure {
-                Thread {
-                    val sync = LidlSync(a, a.prefs, a.app.recipes, a.app.log)
-                    sync.setVendorHardware(true)
-                    val launch = sync.components().launch
-                    view.post {
-                        if (launch != null) a.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                        else a.toast(tr("Appli d'origine introuvable"), Ui.WARN)
-                    }
-                }.start()
-            }
-        }
+        ) { a.giveBackToVendor() }
     }
 
     private fun sync(online: Boolean) {

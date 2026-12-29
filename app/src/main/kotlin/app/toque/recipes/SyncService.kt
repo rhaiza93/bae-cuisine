@@ -61,6 +61,12 @@ class SyncService : IntentService("toque-synchro") {
             val app = ToqueApp.of(c)
             val due = SyncClock.due(app.prefs.autoSync, OnlineSync.busy(), app.prefs.lastSyncMs, System.currentTimeMillis())
             if (due != SyncClock.Due.RUN) return due
+            // Mode sans échec : l'interface plante à la suite, la sortie de secours est à l'écran. On n'y ajoute
+            // pas un quart d'heure de travail lourd (appli d'origine relancée, base recopiée) qui pourrait en être la cause.
+            if (app.crashes.safeMode) {
+                app.log.write("synchro", "synchro nocturne sautée : mode sans échec (plantages à la suite)")
+                return SyncClock.Due.SKIP
+            }
             // APP-M1 : jamais un quart d'heure de synchro (processeur, Wi-Fi, écritures) pendant une cuisson.
             if (cooking(app)) {
                 postpone(c)
