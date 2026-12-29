@@ -47,7 +47,8 @@ android {
     }
 
     sourceSets["main"].java.srcDirs("src/main/kotlin")
-    // bae-root.sh et adbd-veilleur.sh (tools/robot) embarqués : l'appli les remet à jour sur le robot (une mise à jour depuis les réglages suffit)
+    // bae-root.sh et adbd-veilleur.sh (tools/robot) embarqués : l'appli les remet à jour sur le robot (une mise à jour depuis les réglages suffit).
+    // set-home.sh aussi : HomeScreenSetting l'ouvre dans les assets (robot/set-home.sh) pour poser le filet d'accueil.
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/robotAssets"))
 
     lint {
@@ -61,10 +62,17 @@ android {
 }
 
 val copyRobotScripts = tasks.register<Copy>("copyRobotScripts") {
-    from(rootProject.file("tools/robot/bae-root.sh"), rootProject.file("tools/robot/adbd-veilleur.sh"))
+    from(rootProject.file("tools/robot/bae-root.sh"), rootProject.file("tools/robot/adbd-veilleur.sh"), rootProject.file("tools/robot/set-home.sh"))
     into(layout.buildDirectory.dir("generated/robotAssets/robot"))
 }
 tasks.named("preBuild") { dependsOn(copyRobotScripts) }
+// SetHomeAssetTest compare le script du dépôt et celui des assets : Gradle doit le savoir, sinon une
+// modification du seul script laisserait le test « à jour » et la comparaison ne servirait à rien.
+tasks.withType<Test>().configureEach {
+    dependsOn(copyRobotScripts)
+    inputs.files(rootProject.file("tools/robot/set-home.sh"), layout.buildDirectory.dir("generated/robotAssets/robot"))
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
 
 kotlin {
     compilerOptions { jvmTarget.set(JvmTarget.JVM_11) }
