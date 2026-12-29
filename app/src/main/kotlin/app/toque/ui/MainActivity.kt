@@ -765,8 +765,11 @@ class MainActivity : Activity() {
             if (!v.ok && v.has(SafetyPolicy.HOT_BLEND) && v.violations.size == 1) {
                 confirm(
                     tr("Contenu chaud"),
-                    tr("Le bol est à %d °C. Mixer chaud peut provoquer des projections.\n\n" +
-                        "Vérifiez que le couvercle est verrouillé, que le gobelet est en place et que le bol n'est pas trop rempli.", snapshot.actualTempC) +
+                    // le motif de la sécurité : elle seule sait si la température mesurée veut dire quelque chose
+                    // sur cette base (le Smart lit 0 °C sur un bol brûlant)
+                    v.reason(SafetyPolicy.HOT_BLEND).orEmpty() + "\n\n" +
+                        tr("Mixer chaud peut provoquer des projections. " +
+                            "Vérifiez que le couvercle est verrouillé, que le gobelet est en place et que le bol n'est pas trop rempli.") +
                         if (prefs.hotRamp) " " + tr("La vitesse montera progressivement.") else "",
                     tr("Mixer quand même"), icon = Icon.Kind.THERMO,
                 ) {

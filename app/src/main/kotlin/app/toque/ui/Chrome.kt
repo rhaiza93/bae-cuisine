@@ -11,6 +11,7 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import app.toque.Prefs
+import app.toque.core.machine.BoardOffer
 import app.toque.core.i18n.tr
 import app.toque.core.machine.JobState
 import app.toque.core.machine.LinkState
@@ -166,11 +167,19 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
     fun update(s: Snapshot) {
         updateRecipe()
         lid.visibility = if (s.hasSample && s.lidOpen) View.VISIBLE else View.GONE
-        // fond du bol ; la sonde du robot n'envoie rien sous 37 °C
+        // Fond du bol ; la sonde du Connect n'envoie rien sous 37 °C. Sur une base qui renvoie 0 °C à
+        // l'arrêt quelle que soit la chaleur du bol (le Smart), jamais une valeur basse qui se lirait
+        // « froid » : « inconnue », ou « chaud ? » tant que le contenu est présumé chaud.
         if (s.hasSample && s.bowlDetected) {
             temp.visibility = View.VISIBLE
-            Ui.chipText(temp).text = BowlTemp.label(s.actualTempC) + "C" + (if (BowlTemp.moving && s.actualTempC > 0) " …" else "")
-            val col = if (s.actualTempC >= 40) Ui.tempColor(s.actualTempC) else Ui.TEXT2
+            val unreadable = BoardOffer.unreadableTemp(a.codec, s)
+            Ui.chipText(temp).text = unreadable
+                ?: (BowlTemp.label(s.actualTempC) + "C" + (if (BowlTemp.moving && s.actualTempC > 0) " …" else ""))
+            val col = when {
+                unreadable != null -> if (s.contentMayBeHot) Ui.WARN else Ui.TEXT2
+                s.actualTempC >= 40 -> Ui.tempColor(s.actualTempC)
+                else -> Ui.TEXT2
+            }
             Ui.chipText(temp).setTextColor(col)
             (temp.getChildAt(0) as Icon).color = col
         } else temp.visibility = View.GONE
@@ -273,7 +282,9 @@ class MachineBar(private val a: MainActivity) : FrameLayout(a) {
         if (s.state == JobState.PAUSED) {
             a.machine.resume(s.hotBlendConfirmed) { v ->
                 if (!v.ok && v.has(app.toque.core.machine.SafetyPolicy.HOT_BLEND)) {
-                    a.confirm(tr("Contenu chaud"), tr("Le bol est à %d °C. Reprendre le mixage ?", s.actualTempC), tr("Reprendre"), icon = Icon.Kind.THERMO) {
+                    // le motif de la sécurité, qui ne cite une température que si c'en est une (le Smart lit 0 °C à l'arrêt)
+                    val why = v.reason(app.toque.core.machine.SafetyPolicy.HOT_BLEND).orEmpty()
+                    a.confirm(tr("Contenu chaud"), why + "\n\n" + tr("Reprendre le mixage ?"), tr("Reprendre"), icon = Icon.Kind.THERMO) {
                         a.machine.resume(true) { a.refusal(it) }
                     }
                 } else a.refusal(v)

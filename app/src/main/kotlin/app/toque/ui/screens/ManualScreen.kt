@@ -4,6 +4,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import app.toque.core.machine.BoardOffer
 import app.toque.core.i18n.tr
 import app.toque.core.i18n.trKey
 import app.toque.core.machine.Accessory
@@ -191,7 +192,9 @@ class ManualScreen(a: MainActivity, preset: app.toque.core.recipes.StepMachine? 
         timeEdited = false
         a.machine.adjust(speed, tempLevel, reverse, total, s.hotBlendConfirmed) { v ->
             if (!v.ok && v.has(SafetyPolicy.HOT_BLEND)) {
-                a.confirm(tr("Contenu chaud"), tr("Le bol est à %d °C. Passer à la vitesse %d ?", a.snapshot.actualTempC, speed), tr("Confirmer"), icon = Icon.Kind.THERMO) {
+                // le motif de la sécurité, qui ne cite une température que si c'en est une
+                val why = v.reason(SafetyPolicy.HOT_BLEND).orEmpty()
+                a.confirm(tr("Contenu chaud"), why + "\n\n" + tr("Passer à la vitesse %d ?", speed), tr("Confirmer"), icon = Icon.Kind.THERMO) {
                     a.machine.adjust(speed, tempLevel, reverse, total, true) { a.refusal(it) }
                 }
             } else a.refusal(v)
@@ -229,7 +232,7 @@ class ManualScreen(a: MainActivity, preset: app.toque.core.recipes.StepMachine? 
 
     override fun onSnapshot(s: Snapshot) {
         ring.set(if (s.hasSample) s.actualTempC else 0, if (s.jobActive && s.jobTempLevel > 0) Mcc.celsiusForLevel(s.jobTempLevel) else
-            if (tempLevel > 0) Mcc.celsiusForLevel(tempLevel) else 0, s.speedLevel)
+            if (tempLevel > 0) Mcc.celsiusForLevel(tempLevel) else 0, s.speedLevel, BoardOffer.unreadableTemp(a.codec, s))
         // « — » plutôt qu'un faux zéro quand le poids net n'est pas connu (cf. Snapshot.weightKnown),
         // et tant qu'une remise à zéro demandée n'est pas tranchée (cf. Snapshot.tareWaiting).
         weight.text = if (!s.hasSample) tr("Base non connectée")

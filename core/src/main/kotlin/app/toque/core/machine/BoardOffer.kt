@@ -126,4 +126,16 @@ object BoardOffer {
      */
     fun coldIsReadable(codec: BoardCodec, measuredC: Int): Boolean =
         codec.temperatureReliable || measuredC > 0
+
+    /**
+     * Texte à écrire **à la place** de la température mesurée quand elle ne veut rien dire sur cette
+     * base, ou `null` quand elle peut s'écrire telle quelle. Un seul endroit pour tous les écrans qui
+     * affichent la température du contenu : sinon l'un d'eux finit par écrire « < 37° » sur un bol
+     * bouillant. « chaud ? » tant que le contrôleur présume le contenu chaud (`contentMayBeHot`).
+     */
+    fun unreadableTemp(codec: BoardCodec, s: Snapshot): String? = when {
+        coldIsReadable(codec, s.actualTempC) -> null
+        s.contentMayBeHot -> tr("chaud ?")
+        else -> tr("inconnue")
+    }
 }

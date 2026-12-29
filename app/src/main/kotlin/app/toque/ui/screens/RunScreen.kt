@@ -9,6 +9,7 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import app.toque.core.machine.BoardOffer
 import app.toque.core.cook.CookEngine
 import app.toque.core.cook.StepDoses
 import app.toque.core.cook.Stop
@@ -156,7 +157,10 @@ class RunScreen(a: MainActivity) : Screen(a) {
         recipe.text = "${if (orig) (v["origTitle"] ?: v["title"]) else v["title"]}"
         // « — » plutôt qu'un chiffre quand la balance n'a pas de net à annoncer, et rien du tout tant
         // qu'une remise à zéro demandée n'est pas tranchée (cf. Snapshot.weightKnown, Snapshot.tareWaiting).
-        measures.text = listOf(if (s.actualTempC > 0) "${s.actualTempC} °C" else tr("moins de 37 °C"), if (s.speedLevel > 0) tr("vitesse %d", s.speedLevel) else tr("lame arrêtée"),
+        // jamais « moins de 37 °C » sur une base qui renvoie 0 °C sans mesurer (le Smart, bol bouillant compris)
+        val tempText = BoardOffer.unreadableTemp(a.codec, s)?.let { tr("température %s", it) }
+            ?: if (s.actualTempC > 0) "${s.actualTempC} °C" else tr("moins de 37 °C")
+        measures.text = listOf(tempText, if (s.speedLevel > 0) tr("vitesse %d", s.speedLevel) else tr("lame arrêtée"),
             if (s.running || !s.weightKnown) "" else if (s.tareWaiting) "—" else "${app.toque.ui.BowlScale.grams} g").filter { it.isNotEmpty() }.joinToString("   ·   ")
         val k = "$phase/$step/${v["message"]}/$orig"
         if (k != key) {
