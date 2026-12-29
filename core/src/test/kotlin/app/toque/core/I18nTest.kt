@@ -110,6 +110,25 @@ class I18nTest {
         }
     }
 
+    /**
+     * Une clé en double ne casse rien (la dernière l'emporte), mais une fusion qui recolle deux branches
+     * l'introduit sans bruit, et la seconde valeur masque alors toute correction faite sur la première.
+     * Les fichiers ont une clé par ligne : on les lit ligne à ligne, le parseur JSON écraserait le doublon.
+     */
+    @Test fun languageFilesHaveNoDuplicateKey() {
+        val key = Regex("""^\s*"((?:[^"\\]|\\.)*)"\s*:""")
+        for (f in langDir.listFiles()!!.filter { it.name.endsWith(".json") }.sortedBy { it.name }) {
+            val seen = HashMap<String, Int>()
+            val dups = ArrayList<String>()
+            f.readLines().forEachIndexed { i, line ->
+                val k = key.find(line)?.groupValues?.get(1) ?: return@forEachIndexed
+                val first = seen.putIfAbsent(k, i + 1)
+                if (first != null) dups += "ligne ${i + 1} (déjà ligne $first) : $k"
+            }
+            assertEquals("${f.name} : clés en double :\n" + dups.joinToString("\n"), 0, dups.size)
+        }
+    }
+
     @Test fun switchingLanguage() {
         I18n.install(languageFiles())
         val en = I18n.find("en")!!
