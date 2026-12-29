@@ -95,6 +95,14 @@
     if (wasHidden && toastEl.animate && motionOK()) toastEl.animate([{ opacity: 0, transform: "translate(-50%, 8px)" }, { opacity: 1, transform: "translate(-50%, 0)" }], { duration: 200, easing: "cubic-bezier(.23,1,.32,1)" });
     clearTimeout(toast.t); toast.left = 3200; armToast();
   }
+  // refus d'un lancement : encadré lisible juste au-dessus du bouton, jamais un message furtif ni une ligne en petit
+  // en bas de page (essai du 29/12 : « bol vide, pas de lancement » passait inaperçu). byRobot : c'est le robot qui
+  // refuse (sa raison suit), pas une case oubliée sur cette page ni un robot injoignable (err.offline).
+  function showRefusal(el, msg, byRobot) {
+    fillEl(el, byRobot ? h("b", null, T("Le robot refuse de démarrer")) : null, h("span", null, msg));
+    el.hidden = false;
+    if (el.scrollIntoView) el.scrollIntoView({ block: "nearest", behavior: motionOK() ? "smooth" : "auto" });
+  }
   function armToast() {
     clearTimeout(toast.t); toast.since = Date.now();
     toast.t = setTimeout(() => {
@@ -1750,14 +1758,14 @@
   function warmSheet(after) {
     if (!api.token) return pairSheet(() => warmSheet(after));
     const m = (S.robot && S.robot.machine) || {};
-    const err = h("p", { class: "err", role: "alert", hidden: true });
+    const err = h("p", { class: "err refus", role: "alert", hidden: true });
     const go = (min) => async (e) => {
       const b = e.currentTarget; b.disabled = true;
       try {
         // pas d'effacement préalable : si le robot refuse, la recette terminée (et « Recette suivante ») reste là
         const run = S.robot && S.robot.run, inBatch = after && run && batchCurrent() === run.recipeId;
         await api.post("/api/warm", { minutes: min }); if (inBatch) batchNext(); closeSheet(); await poll(); location.hash = "#cuisson"; toast(T("Maintien au chaud {0} min", min));
-      } catch (x) { b.disabled = false; if (x.auth) { closeSheet(); pairSheet(); } else { err.textContent = x.message; err.hidden = false; } }
+      } catch (x) { b.disabled = false; if (x.auth) { closeSheet(); pairSheet(); } else showRefusal(err, x.message, !x.offline); }
     };
     openSheet(h("h2", null, T("Garder au chaud")),
       h("p", { class: "muted" }, T("60 °C, la lame tourne doucement à l'envers pour remuer sans hacher. Le robot refuse si le bol est vide, absent ou le couvercle ouvert.")),
@@ -2379,7 +2387,7 @@
     const { label, preset } = S.manual || { label: PROGRAMS[0].label, preset: PROGRAMS[0].set };
     let cur = clampSetting(preset).s;
     const body = h("div", { class: "msheet" });
-    const err = h("p", { class: "err", role: "alert", hidden: true });
+    const err = h("p", { class: "err refus", role: "alert", hidden: true });
     const hot = h("input", { type: "checkbox", id: "mhot" });
     const start = h("button", { class: "btn primary big" }, svg(ICON.play), T("Démarrer"));
     function draw() {
@@ -2437,19 +2445,19 @@
         notes.length ? h("p", { class: "note" }, notes.join(" ")) : null);
       Guide.observe(body);
       start.onclick = async () => {
-        if (hotBlend && !hot.checked) { err.textContent = s.program === "turbo" ? T("Coche l'autorisation du Turbo sur un bol peut-être chaud.") : T("Coche l'autorisation de mixage chaud."); err.hidden = false; return; }
+        if (hotBlend && !hot.checked) { showRefusal(err, s.program === "turbo" ? T("Coche l'autorisation du Turbo sur un bol peut-être chaud.") : T("Coche l'autorisation de mixage chaud."), false); return; }
         start.disabled = true;
         try { const done = S.robot && S.robot.run && S.robot.run.phase === "done" && batchCurrent() === S.robot.run.recipeId;
           await api.post("/api/manual", Object.assign({}, cur, { label, hotBlendOk: hotBlend && hot.checked })); if (done) batchNext(); S.cookKey = null; location.hash = "#cuisson"; }
-        catch (e) { start.disabled = false; if (e.auth) pairSheet(() => start.click()); else { err.textContent = e.message; err.hidden = false; } }
+        catch (e) { start.disabled = false; if (e.auth) pairSheet(() => start.click()); else showRefusal(err, e.message, !e.offline); }
       };
     }
     draw();
     return [
       h("header", { class: "top sub" }, backBtn("#cuisson"), h("div", { class: "left" }, h("h1", null, T(label))), robotChip()),
-      body, err,
+      body,
       h("p", { class: "muted small" }, T("Couvercle fermé, bol en place. Tu peux mettre en pause ou arrêter à tout moment.")),
-      h("div", { class: "cta-bar" }, start),
+      h("div", { class: "cta-bar" }, err, start),
       h("div", { class: "cta-space" }),
     ];
   }
@@ -2499,7 +2507,7 @@
         h("ul", null, list.map((x) => h("li", null, h("b", null, T("Étape {0} : ", x.step + 1)), settingChips(x.setting).map((c) => c.textContent).join(" · "), x.text ? h("span", { class: "muted small" }, " — " + Guide.plain(x.text).slice(0, 140)) : null)))),
         h("label", { class: "toggle", for: "review-ok" }, rev, h("span", null, h("b", null, T("J'ai vérifié ces réglages.")))));
     };
-    const err = h("p", { class: "err", role: "alert", hidden: true });
+    const err = h("p", { class: "err refus", role: "alert", hidden: true });
     const first = r.steps[0];
     const checks = [["Robot prêt", st.machine.ready], ["Bol en place", st.machine.bowl], ["Couvercle fermé", !st.machine.lidOpen]];
     openSheet(
@@ -2513,16 +2521,16 @@
       reviewBox,
       err,
       h("button", { class: "btn primary big", onclick: async () => {
-        if (review && !rev.checked) { err.textContent = T("Vérifie les réglages importés, puis coche la case."); err.hidden = false; return; }
-        if (r.hotBlend && !hot.checked) { err.textContent = T("Coche l'autorisation de mixage chaud pour lancer cette recette."); err.hidden = false; return; }
+        if (review && !rev.checked) { showRefusal(err, T("Vérifie les réglages importés, puis coche la case."), false); return; }
+        if (r.hotBlend && !hot.checked) { showRefusal(err, T("Coche l'autorisation de mixage chaud pour lancer cette recette."), false); return; }
         const body = { id: r.id, hotBlendOk: !!(r.hotBlend && hot.checked), scale: factorOf(r) };
         if (review) Object.assign(body, { reviewOk: true, reviewed: review.map((x) => x.print) });
         try { await api.post("/api/cook", body); closeSheet(); await poll(); location.hash = "#cuisson"; }
         catch (e) {
           if (e.auth) { closeSheet(); pairSheet(() => startFlow(r)); return; }
           // le robot liste les réglages encore à vérifier (premier lancement, ou réglage changé par la synchro)
-          if (e.data && Array.isArray(e.data.review) && e.data.review.length) { showReview(e.data.review); err.textContent = T("Vérifie ces réglages importés, coche la case, puis relance."); err.hidden = false; return; }
-          err.textContent = e.message; err.hidden = false;
+          if (e.data && Array.isArray(e.data.review) && e.data.review.length) { showReview(e.data.review); showRefusal(err, T("Vérifie ces réglages importés, coche la case, puis relance."), false); return; }
+          showRefusal(err, e.message, !e.offline);
         }
       } }, svg(ICON.play), T("Lancer")),
       h("button", { class: "btn ghost", onclick: closeSheet }, T("Annuler")));

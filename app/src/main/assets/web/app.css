@@ -297,6 +297,10 @@ img.cover.in{opacity:1}
 .code input{width:min(48px,12.5vw);height:62px;text-align:center;font-size:30px;font-weight:600;background:var(--s2);border:2px solid var(--stroke);border-radius:14px;color:var(--text)}
 .code input:focus{border-color:var(--accent);outline:none}
 .err{color:var(--danger);font-size:14px}
+/* refus d'un lancement : un encadré qui se voit, au-dessus du bouton (showRefusal) */
+.err.refus:not([hidden]){display:flex;flex-direction:column;gap:4px;margin:0 0 12px;padding:12px 14px;border:1px solid var(--danger);border-left-width:5px;border-radius:12px;
+  background:var(--s2);color:var(--text);font-size:16px;line-height:1.4;animation:fade .2s}
+.err.refus b{color:var(--danger);font-size:17px;font-weight:700}
 .toggle{display:flex;gap:12px;align-items:flex-start;background:var(--s2);border-radius:14px;padding:12px;cursor:pointer}
 .toggle input{width:22px;height:22px;accent-color:var(--accent);flex:none;margin-top:1px}
 
