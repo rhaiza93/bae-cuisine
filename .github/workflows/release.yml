@@ -52,7 +52,7 @@ jobs:
           v="${{ steps.version.outputs.name }}"
           cp app/build/outputs/apk/release/app-release.apk "BaeCuisine-$v.apk"
           # Windows install wizard: double-click "Installer Bae.cmd" after unzipping.
-          zip -r BaeCuisine-Installeur.zip "Installer Bae.cmd" tools/setup tools/robot tools/install-robot.ps1 tools/install-robot.sh tools/restore-robot.ps1
+          zip -r BaeCuisine-Installeur.zip "Installer Bae.cmd" tools/setup tools/robot tools/install-robot.ps1 tools/install-robot.sh tools/restore-robot.ps1 tools/robot-model.ps1 AGENTS.md docs/INSTALLATION.md docs/INSTALLATION.fr.md docs/INSTALLATION-SMART.fr.md -x "tools/setup/*.tests.ps1"
           prev=$(git describe --tags --abbrev=0 2>/dev/null || true)
           if [ -n "$prev" ]; then range="$prev..HEAD"; else range="HEAD"; fi
           git log --no-merges --pretty='- %s' $range > notes.md

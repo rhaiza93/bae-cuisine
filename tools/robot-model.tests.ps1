@@ -100,6 +100,24 @@ Check "install-robot.ps1 says so instead of choosing, when the robot is neither 
     (Text "install-robot.ps1") -match "neither recognised as a Connect nor as a Smart"
 }
 
+# --------------------------------------------------------------- the published installer zip
+# install-robot.ps1 and restore-robot.ps1 dot-source robot-model.ps1 from their own folder; if
+# release.yml does not zip it, the installer crashes on the last step (issue #38, v1.8.0).
+Check "the installer zip (release.yml) bundles every .ps1 that install-robot/restore-robot dot-source" {
+    $yml = Get-Content (Join-Path (Split-Path $Tools) ".github/workflows/release.yml") -Raw
+    $zipLine = [regex]::Match($yml, '(?m)^\s*zip -r BaeCuisine-Installeur\.zip (.+)$').Groups[1].Value
+    if (-not $zipLine) { throw "zip line not found in release.yml" }
+    $missing = @()
+    foreach ($s in "install-robot.ps1", "restore-robot.ps1") {
+        foreach ($m in [regex]::Matches((Text $s), 'Join-Path \$PSScriptRoot "([^"]+\.ps1)"')) {
+            $dep = "tools/" + $m.Groups[1].Value
+            if ($zipLine -notmatch [regex]::Escape($dep)) { $missing += "$s -> $dep" }
+        }
+    }
+    if ($missing.Count) { throw ("not in the installer zip: " + ($missing -join ", ")) }
+    $true
+}
+
 Write-Host ""
 Write-Host ("{0} tests, {1} failed" -f $script:count, $script:failures)
 if ($script:failures -gt 0) { exit 1 }
