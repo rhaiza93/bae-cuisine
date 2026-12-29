@@ -72,7 +72,9 @@ object HttpWriter {
         sb.append("HTTP/1.1 200 OK\r\n")
         for ((k, v) in WebSecurity.HEADERS) sb.append(k).append(": ").append(v).append("\r\n")
         sb.append("Content-Type: text/event-stream\r\nCache-Control: no-store\r\nConnection: keep-alive\r\nX-Accel-Buffering: no\r\n\r\n")
-        sb.append("retry: 1000\n\n")
+        // 3 s avant qu'un navigateur se reconnecte : un flux fermé pour faire de la place, ou une rafale de
+        // téléphones qui perdent le Wi-Fi ensemble, ne martèle pas le serveur chaque seconde
+        sb.append("retry: 3000\n\n")
         out.write(sb.toString().toByteArray(Charsets.UTF_8))
         out.flush()
     }

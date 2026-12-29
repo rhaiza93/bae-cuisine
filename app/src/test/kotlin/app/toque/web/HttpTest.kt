@@ -79,10 +79,19 @@ class HttpTest {
         assertEquals("application/octet-stream", StaticPath.mime("x.exe"))
     }
 
+    /** Flux en direct : un navigateur coupé (Wi-Fi, flux fermé pour faire de la place) ne revient pas à la seconde. */
+    @Test fun sseAsksBrowsersToWaitBeforeReconnecting() {
+        val out = ByteArrayOutputStream()
+        HttpWriter.writeSseHead(out)
+        assertTrue(String(out.toByteArray(), Charsets.UTF_8).endsWith("\r\n\r\nretry: 3000\n\n"))
+    }
+
     @Test fun hostCheck() {
-        for (h in listOf("localhost", "localhost:8080", "127.0.0.1:8080", "192.168.1.20", "[::1]:8080", "robot.local", "Toque-1.LOCAL:80"))
+        for (h in listOf("localhost", "localhost:8080", "127.0.0.1:8080", "192.168.1.20", "[::1]:8080", "robot.local", "Toque-1.LOCAL:80",
+                "[fe80::1c2b:3cff:fe4d:5e6f]:8080", "[fd00::12]", "[fe80::1%25wlan0]:8080"))   // IPv6 littérale
             assertTrue(h, WebSecurity.hostAllowed(h))
-        for (h in listOf("", "evil.com", "192.168.1.20.evil.com", "robot.local.evil.com", "a.b.local", "localhost.", "1.2.3"))
+        for (h in listOf("", "evil.com", "192.168.1.20.evil.com", "robot.local.evil.com", "a.b.local", "localhost.", "1.2.3",
+                "[evil.com]:80", "[fe80::1]x", "[fe80::1", "fe80::1"))
             assertFalse(h, WebSecurity.hostAllowed(h))
     }
 

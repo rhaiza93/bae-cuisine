@@ -62,7 +62,8 @@ Règles :
 - **Flux en direct** `GET /api/events` (Server-Sent Events) : l'état est poussé dès qu'il change ; le
   téléphone n'attend pas la prochaine interrogation. Repli automatique sur `GET /api/state` chaque seconde.
 - **Photos** : `GET /api/image/{id}` (vignette) et `?s=l` (grande), servies depuis le stockage local avec
-  `Cache-Control: immutable` : le téléphone ne les recharge jamais.
+  `Cache-Control: max-age=86400` : le téléphone ne les recharge pas plus d'une fois par jour (pas
+  `immutable` : une photo remplacée par une synchro garde la même adresse).
 - **Liste de recettes** gardée dans le téléphone (localStorage) : l'appli s'ouvre instantanément.
 - **Fiche préchargée** dès que le doigt touche une carte.
 - **Page Cuisson** mise à jour en place (chiffres, anneau, balance) : reconstruite seulement quand la phase

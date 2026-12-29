@@ -592,6 +592,7 @@
       fill(0);
     }
     const io = "IntersectionObserver" in window ? new IntersectionObserver((es) => {
+      if (!more.isConnected) { io.disconnect(); return; }   // page quittée : l'observateur ne garde pas l'ancienne liste
       if (es.some((e) => e.isIntersecting) && list.length > S.limit) { const from = S.limit; S.limit += 24; fill(from); }
     }, { rootMargin: "600px" }) : null;
     if (io) io.observe(more); else more.append(h("button", { class: "btn ghost", onclick: () => { const from = S.limit; S.limit += 24; fill(from); } }, T("Afficher plus")));

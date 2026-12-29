@@ -585,7 +585,7 @@ async function handle(req, res) {
     const size = url.searchParams.get("s") === "l" ? "l" : "s";
     const local = path.join(THUMBS, id.replace(/[^\w.-]/g, "_") + "-" + size + ".webp");
     if (fs.existsSync(local)) {
-      res.writeHead(200, { "Content-Type": "image/webp", "Cache-Control": "public, max-age=31536000, immutable" });
+      res.writeHead(200, { "Content-Type": "image/webp", "Cache-Control": "public, max-age=86400" });
       return fs.createReadStream(local).pipe(res);
     }
     const r = BY_ID.get(id);
@@ -599,7 +599,7 @@ async function handle(req, res) {
     let mine = 0; for (const l of listeners) if (l.ip === ip) mine++;
     if (listeners.size >= 4 || mine >= 2) return send(res, 503, { error: "Trop de flux en direct." });
     res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", "Connection": "keep-alive", "X-Accel-Buffering": "no" });
-    res.write("retry: 1000\n\n");
+    res.write("retry: 3000\n\n");
     res.ip = ip; listeners.add(res); pushState(res, true);
     req.on("close", () => listeners.delete(res));
     return;

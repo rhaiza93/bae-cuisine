@@ -2,6 +2,7 @@ package app.toque.web
 
 import app.toque.core.i18n.tr
 import app.toque.core.json.Json
+import app.toque.core.update.ApkUpload
 import java.net.Socket
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -10,7 +11,7 @@ import java.util.Locale
 /**
  * Routes de l'API (contrat : docs/API-WEB.md, référence : tools/web-dev/robot-simule.js).
  * Les commandes moteur/chauffe passent par [WebBackend.command] → CookEngine → MachineController (Safety.kt) ;
- * une route que le robot ne sait pas encore traiter répond 501.
+ * une route que le robot ne traite pas répond 404.
  */
 class ApiRouter(
     private val backend: WebBackend,
@@ -24,11 +25,29 @@ class ApiRouter(
     private val alerts = HashMap<String, Long>()
 
     /**
+     * Refus **dès l'en-tête**, avant de lire le moindre octet du corps : une commande (POST /api/…, hors appairage
+     * et envoi d'APK, qui ont leurs propres contrôles) d'un appareil non appairé reçoit son 401 tout de suite.
+     * Sans quoi un corps annoncé de 100 Ko, envoyé au compte-gouttes, gardait un fil (de tri, quand le serveur
+     * est saturé) jusqu'à 10 s avant le refus, et retardait le Stop d'un téléphone appairé.
+     * null : la requête suit son cours ([handle] refait tous les contrôles).
+     */
+    fun refuseBeforeBody(head: Head): Response? {
+        if (head.method != "POST" || !head.path.startsWith("/api/") || head.path == "/api/pair" || head.path == ApkUpload.PATH) return null
+        if (!WebSecurity.hostAllowed(head.header("host"))) return Response.text(421, tr("Hôte non autorisé"))
+        if (pairing.authorized(head.header("authorization"))) return null
+        val ip = head.ip
+        if (limiter.limited("all:$ip", 900, 60_000)) return Response.error(429, tr("Trop de requêtes : réessaie dans une minute."))
+        alertOnce("401:$ip", "commande refusée : appareil non appairé ($ip)")
+        return Response.error(401, tr("Appaire d'abord ce téléphone avec le code affiché sur le robot."))
+    }
+
+    /**
      * POST /api/update, appelé par [WebServer] juste après l'en-tête : le corps (l'APK) n'est pas encore
      * lu. **Mêmes contrôles que les autres commandes** — hôte, débit, appareil appairé — avant d'en lire
-     * le moindre octet.
+     * le moindre octet. [beforeBody] (le « 100 Continue » d'un client qui l'a demandé) n'est appelé qu'une
+     * fois l'envoi accepté, juste avant la lecture du corps : un refus n'invite personne à envoyer 64 Mo.
      */
-    fun upload(head: Head, input: java.io.InputStream, socket: Socket?): Response {
+    fun upload(head: Head, input: java.io.InputStream, socket: Socket?, beforeBody: () -> Unit = {}): Response {
         if (!WebSecurity.hostAllowed(head.header("host"))) return Response.text(421, tr("Hôte non autorisé"))
         val ip = head.ip
         if (limiter.limited("all:$ip", 900, 60_000)) return Response.error(429, tr("Trop de requêtes : réessaie dans une minute."))
@@ -43,7 +62,7 @@ class ApiRouter(
         val up = updates ?: return ApkUploadRoute.refuse(
             input, socket, 501, tr("Mise à jour par l'interface web indisponible."),
         ).response
-        val o = up.receive(head, input, pairing.deviceOf(auth) ?: ip, socket)
+        val o = up.receive(head, input, pairing.deviceOf(auth) ?: ip, socket, beforeBody)
         backend.journal.add(o.level, "maj", o.log)
         return o.response
     }
@@ -56,19 +75,20 @@ class ApiRouter(
         val ip = req.ip
         if (limiter.limited("all:$ip", 900, 60_000)) return Response.error(429, tr("Trop de requêtes : réessaie dans une minute."))
         val post = req.method == "POST"
-        if (post && limiter.limited("post:$ip", 90, 60_000)) return Response.error(429, tr("Trop de commandes : réessaie dans une minute."))
         if (req.method == "GET") get(req, p, socket)?.let { return it }
         if (!post) return Response.error(if (req.method == "GET") 404 else 405, if (req.method == "GET") tr("Inconnu") else tr("Méthode non autorisée"))
 
-        // pas de requête « simple » cross-site (text/plain sans pré-vol CORS) : JSON obligatoire
+        // pas de requête « simple » cross-site (text/plain sans pré-vol CORS) : JSON obligatoire. Vérifié avant le
+        // quota de commandes : une page piégée ne peut pas épuiser celui du téléphone.
         if (!WebSecurity.isJson(req.header("content-type"))) return Response.error(415, tr("JSON attendu."))
-        val body = parseBody(req.body)
-        if (p == "/api/pair") return pair(ip, body)
+        if (limiter.limited("post:$ip", 90, 60_000)) return Response.error(429, tr("Trop de commandes : réessaie dans une minute."))
+        if (p == "/api/pair") return pair(ip, parseBody(req.body))
         if (!pairing.authorized(req.header("authorization"))) {
             alertOnce("401:$ip", "commande refusée : appareil non appairé ($ip)")
             return Response.error(401, tr("Appaire d'abord ce téléphone avec le code affiché sur le robot."))
         }
-        return postAuthed(req, p, body)
+        // corps analysé seulement pour un téléphone appairé
+        return postAuthed(req, p, parseBody(req.body))
     }
 
     private fun get(req: Request, p: String, socket: Socket?): Response? {
@@ -89,7 +109,8 @@ class ApiRouter(
                 val id = UrlCodec.decode(p.removePrefix("/api/image/"))
                 val img = backend.image(id, req.query["s"] == "l") ?: return Response.empty(404)
                 img.redirect?.let { return Response(302).with("Location", it).with("Cache-Control", "max-age=86400") }
-                return Response(200, img.type, img.bytes ?: ByteArray(0)).with("Cache-Control", "public, max-age=31536000, immutable")
+                // pas « immutable » sous une adresse fixe : une photo remplacée par une synchro revient en un jour
+                return Response(200, img.type, img.bytes ?: ByteArray(0)).with("Cache-Control", "public, max-age=86400")
             }
             p == "/api/events" -> {
                 // refus AVANT le 200 : l'appli voit une vraie erreur et reste en interrogation au lieu d'osciller
@@ -193,10 +214,6 @@ class ApiRouter(
             j.add(lvl, if (lvl == 'I') "commande" else "refus", describeSafe(p, body) + (if (out.status >= 400) " → " + (out.error ?: "erreur ${out.status}") else ""))
             return Response.json(out.status, out.body)
         }
-        if (p in NOT_YET) {
-            j.add('A', "refus", "$p → pas encore sur le robot")
-            return Response.error(501, tr("Pas encore sur le robot : cette commande arrive avec la prochaine version."))
-        }
         return Response.error(404, tr("Inconnu"))
     }
 
@@ -244,11 +261,6 @@ class ApiRouter(
     private fun str(v: Any?): String = when (v) { null -> ""; is String -> v; else -> v.toString() }
 
     companion object {
-        /** Routes qui pilotent le robot ou modifient des données partagées : branchées à l'étape 2. */
-        val NOT_YET = setOf(
-            "/api/cook", "/api/control", "/api/manual", "/api/tare",
-            "/api/favorite", "/api/notes", "/api/settings", "/api/week", "/api/recipes", "/api/recipes/delete", "/api/ntfy-test",
-        )
         val DEFAULT_SETTINGS: Map<String, Any?> = linkedMapOf(
             "ntfy" to linkedMapOf("on" to false, "topic" to ""),
             "nutrition" to linkedMapOf("kcal" to 2000, "dinnerShare" to 35, "protein" to 0),

@@ -24,10 +24,18 @@ class Mdns(private val context: Context, val name: String = NAME, private val ip
             lock = wifi.createMulticastLock("bae-mdns").apply { setReferenceCounted(false); acquire() }
         } catch (e: Throwable) { onError(e) }
         val s = MulticastSocket(null as java.net.SocketAddress?)
-        s.reuseAddress = true
-        s.bind(java.net.InetSocketAddress(5353))
-        s.timeToLive = 255
-        s.joinGroup(group)
+        try {
+            s.reuseAddress = true
+            s.bind(java.net.InetSocketAddress(5353))
+            s.timeToLive = 255
+            s.joinGroup(group)
+        } catch (e: Throwable) {
+            // port pris, Wi-Fi absent… : rien ne reste ouvert, verrou multicast compris
+            try { s.close() } catch (_: Throwable) {}
+            try { lock?.release() } catch (_: Throwable) {}
+            lock = null
+            throw e
+        }
         socket = s
         Thread({ loop(s) }, "bae-mdns").apply { isDaemon = true; start() }
         // annonce spontanée : les appareils qui écoutent apprennent l'adresse tout de suite
