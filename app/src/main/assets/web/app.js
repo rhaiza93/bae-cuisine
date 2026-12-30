@@ -701,7 +701,7 @@
         h("div", null, h("b", null, stops === 0 ? T("Le robot fait tout seul") : T("{0} pour toi, le reste tout seul", stopsTxt)),
           h("p", { class: "muted small" }, T("{0}, il sonne quand c'est à toi.", stepRegTxt)))),
       r.hotBlend ? h("p", { class: "note" }, T("Cette recette mixe un contenu chaud : tu l'autoriseras une fois au lancement.")) : null,
-      (() => { const n = toReview(r).length; return n ? h("p", { class: "note" }, n > 1 ? T("{0} réglages importés à vérifier : tu les confirmeras au premier lancement, une fois pour cette recette. ", n) : T("1 réglage importé à vérifier : tu le confirmeras au premier lancement, une fois pour cette recette. "),
+      (() => { const n = toReview(r).length; return n ? h("p", { class: "note" }, T(n > 1 ? "{0} réglages importés à vérifier : tu les confirmeras au premier lancement, une fois pour cette recette. " : "{0} réglage importé à vérifier : tu le confirmeras au premier lancement, une fois pour cette recette. ", n),
         api.token ? h("button", { class: "link", onclick: async () => { try { await api.post("/api/reviews/forget", { id: r.id }); toast(T("Réglages à revérifier au prochain lancement")); } catch (e) { if (e.auth) pairSheet(); else toast(e.message); } } }, T("Revérifier les réglages")) : null) : null; })(),
       (() => { const iss = Courses.dietIssues(r, S.diet); return iss.length ? h("div", { class: "note warn" },
         h("b", null, T("Ne convient pas à ton régime ({0}) : ", dietLabel())),
@@ -1335,7 +1335,7 @@
           h("a", { class: "row", href: "#journal" }, svg(ICON.steps), h("span", { class: "tx" }, h("b", null, T("Journal du robot")), h("span", null, T("actions, erreurs, export"))), svg(ICON.arrow)),
           reviewAsked() ? h("button", { class: "row", onclick: () => openSheet(h("h2", null, T("Revérifier tous les réglages ?")),
             h("p", { class: "muted" }, T("Les réglages importés (recettes Lidl, écrites pour le Monsieur Cuisine Connect) sont vérifiés une fois par recette. Ils seront tous redemandés au prochain lancement.")),
-            h("button", { class: "btn danger", onclick: async () => { try { const res = await api.post("/api/reviews/forget", { all: true }); closeSheet(); toast(res.recipes ? T("Vérifications effacées ({0} recettes)", res.recipes) : T("Aucun réglage vérifié pour l'instant")); } catch (e) { closeSheet(); if (e.auth) pairSheet(); else toast(e.message); } } }, T("Revérifier")),
+            h("button", { class: "btn danger", onclick: async () => { try { const res = await api.post("/api/reviews/forget", { all: true }); closeSheet(); toast(res.recipes ? T(res.recipes > 1 ? "Vérifications effacées ({0} recettes)" : "Vérifications effacées ({0} recette)", res.recipes) : T("Aucun réglage vérifié pour l'instant")); } catch (e) { closeSheet(); if (e.auth) pairSheet(); else toast(e.message); } } }, T("Revérifier")),
             h("button", { class: "btn ghost", onclick: closeSheet }, T("Annuler"))) }, svg(ICON.shield), h("span", { class: "tx" }, h("b", null, T("Revérifier les réglages importés")), h("span", null, T("redemander la vérification au lancement"))), svg(ICON.arrow)) : null,
           h("a", { class: "row", href: "https://github.com/rerem8433/adb_pilot", target: "_blank", rel: "noopener" }, svg(ICON.steps), h("span", { class: "tx" }, h("b", null, T("Gérer le robot depuis un PC")), h("span", null, T("ADB Pilot : installer, nettoyer, sauvegarder (Windows, Linux, macOS, Android)"))), svg(ICON.arrow)))),
       updateSection(),
@@ -1356,11 +1356,11 @@
   const UPD = { timer: 0, expect: null, last: null, el: null, bar: null, send: null, file: null, xhr: null, pct: 0, msg: ["", false] };
   function updateText(d) {
     if (!d) return ["", false];
-    if (d.state === "receiving") return ["Un envoi est en cours de réception par le robot…", false];
-    if (d.state === "waiting") return ["En attente de confirmation sur l'écran du robot : version " + d.version + " (versionCode " + d.versionCode + "), SHA-256 " +
-      String(d.sha256 || "").slice(0, 16) + "… · encore " + clock(d.expiresInMs || 0) + ". Touche « Installer » sur le robot.", false];
-    if (d.state === "installing") return ["Installation en cours sur le robot… (Bae redémarre ensuite, environ une minute)", false];
-    if (d.state === "refused" || d.state === "expired") return ["Refusé : " + (d.reason || "envoi refusé"), true];
+    if (d.state === "receiving") return [T("Un envoi est en cours de réception par le robot…"), false];
+    if (d.state === "waiting") return [T("En attente de confirmation sur l'écran du robot : version {0} (versionCode {1}), SHA-256 {2}… · encore {3}. Touche « Installer » sur le robot.",
+      d.version, d.versionCode, String(d.sha256 || "").slice(0, 16), clock(d.expiresInMs || 0)), false];
+    if (d.state === "installing") return [T("Installation en cours sur le robot… (Bae redémarre ensuite, environ une minute)"), false];
+    if (d.state === "refused" || d.state === "expired") return [T("Refusé : {0}", d.reason || T("envoi refusé")), true];
     return ["", false];
   }
   function updateShow(text, warn) {
@@ -1374,10 +1374,10 @@
     if (UPD.xhr) return;   // notre propre envoi : sa progression s'affiche
     let d = null;
     try { d = await api.get("/api/update"); } catch (e) {
-      if (e.auth) { updateStop(); return updateShow("Appairage perdu : appaire de nouveau cet appareil.", true); }
+      if (e.auth) { updateStop(); return updateShow(T("Appairage perdu : appaire de nouveau cet appareil."), true); }
       // robot injoignable : pendant l'installation, Bae redémarre (normal) ; sinon, Wi-Fi coupé — jamais « Installé » ici
-      if (UPD.last === "installing") return updateShow("Installation en cours sur le robot… (Bae redémarre, reconnexion)", false);
-      if (UPD.last === "waiting") return updateShow("Robot injoignable : vérifie le Wi-Fi. L'envoi attend toujours sur l'écran du robot.", true);
+      if (UPD.last === "installing") return updateShow(T("Installation en cours sur le robot… (Bae redémarre, reconnexion)"), false);
+      if (UPD.last === "waiting") return updateShow(T("Robot injoignable : vérifie le Wi-Fi. L'envoi attend toujours sur l'écran du robot."), true);
       return;
     }
     const last = UPD.last;
@@ -1386,10 +1386,10 @@
       // nouveau processus : l'envoi est oublié ; la version dit si l'installation a pris
       try { S.info = await api.get("/api/info"); } catch (_) { UPD.last = last; return; }
       const ok = !!UPD.expect && S.info && S.info.version === UPD.expect;
-      updateShow(ok ? "Installé : Bae Cuisine " + UPD.expect + " tourne sur le robot (redémarré)." : "Le robot a redémarré sans la nouvelle version (" + (S.info && S.info.version) + ") : regarde son journal.", !ok);
+      updateShow(ok ? T("Installé : Bae Cuisine {0} tourne sur le robot (redémarré).", UPD.expect) : T("Le robot a redémarré sans la nouvelle version ({0}) : regarde son journal.", S.info && S.info.version), !ok);
       UPD.expect = null; return updateStop();
     }
-    if (last === "waiting" && d.state === "idle") { UPD.expect = null; updateStop(); return updateShow("Envoi oublié (le robot a redémarré sans l'installer) : renvoie le fichier.", true); }
+    if (last === "waiting" && d.state === "idle") { UPD.expect = null; updateStop(); return updateShow(T("Envoi oublié (le robot a redémarré sans l'installer) : renvoie le fichier."), true); }
     const [t, warn] = updateText(d);
     if (t) updateShow(t, warn); else if (UPD_BUSY.includes(last)) updateShow("", false);   // sinon : dernier message gardé
     if (!UPD_BUSY.includes(d.state)) { UPD.expect = null; updateStop(); }
@@ -1401,29 +1401,29 @@
   async function updateExplain(before) {
     let d = null;
     try { d = await api.get("/api/update"); } catch (e) {
-      if (e.auth) return updateShow("Refusé : appairage perdu, appaire de nouveau cet appareil.", true);
-      return updateShow("Envoi interrompu : robot injoignable, vérifie le Wi-Fi puis réessaie.", true);
+      if (e.auth) return updateShow(T("Refusé : appairage perdu, appaire de nouveau cet appareil."), true);
+      return updateShow(T("Envoi interrompu : robot injoignable, vérifie le Wi-Fi puis réessaie."), true);
     }
     UPD.last = d.state;
     if (UPD_BUSY.includes(d.state) && d.state !== "receiving") { updateShow(updateText(d)[0], false); return updateFollow(); }
-    if (d.state === "receiving") return updateShow("Refusé : une mise à jour est déjà en cours d'envoi. Réessaie dans un instant.", true);
-    if ((d.state === "refused" || d.state === "expired") && JSON.stringify(d) !== before) return updateShow("Refusé : " + (d.reason || "envoi refusé"), true);
-    updateShow("Refusé : envoi interrompu (Wi-Fi coupé, ou fichier refusé par le robot avant la fin de l'envoi). Réessaie.", true);
+    if (d.state === "receiving") return updateShow(T("Refusé : une mise à jour est déjà en cours d'envoi. Réessaie dans un instant."), true);
+    if ((d.state === "refused" || d.state === "expired") && JSON.stringify(d) !== before) return updateShow(T("Refusé : {0}", d.reason || T("envoi refusé")), true);
+    updateShow(T("Refusé : envoi interrompu (Wi-Fi coupé, ou fichier refusé par le robot avant la fin de l'envoi). Réessaie."), true);
   }
   async function updateSend(f) {
-    if (!/\.apk$/i.test(f.name)) return updateShow("Refusé : choisis un fichier .apk.", true);
-    if (!f.size) return updateShow("Refusé : fichier vide.", true);
-    if (f.size > UPD_MAX) return updateShow("Refusé : fichier trop gros (64 Mo au maximum).", true);
+    if (!/\.apk$/i.test(f.name)) return updateShow(T("Refusé : choisis un fichier .apk."), true);
+    if (!f.size) return updateShow(T("Refusé : fichier vide."), true);
+    if (f.size > UPD_MAX) return updateShow(T("Refusé : fichier trop gros (64 Mo au maximum)."), true);
     // état du robot d'abord : un refus d'avant le corps (409…) arriverait sinon comme une connexion coupée
-    UPD.xhr = true; updateReady(); updateShow("Vérification de l'état du robot…", false);
+    UPD.xhr = true; updateReady(); updateShow(T("Vérification de l'état du robot…"), false);
     let before = null;
     try { before = await api.get("/api/update"); } catch (e) {
       UPD.xhr = null; updateReady();
-      return updateShow(e.auth ? "Refusé : appairage perdu, appaire de nouveau cet appareil." : "Robot injoignable : vérifie le Wi-Fi.", true);
+      return updateShow(e.auth ? T("Refusé : appairage perdu, appaire de nouveau cet appareil.") : T("Robot injoignable : vérifie le Wi-Fi."), true);
     }
     if (UPD_BUSY.includes(before.state)) {
       UPD.xhr = null; updateReady(); UPD.last = before.state;
-      updateShow(before.state === "receiving" ? "Refusé : une mise à jour est déjà en cours d'envoi." : updateText(before)[0], before.state === "receiving");
+      updateShow(before.state === "receiving" ? T("Refusé : une mise à jour est déjà en cours d'envoi.") : updateText(before)[0], before.state === "receiving");
       return updateFollow();
     }
     const snap = JSON.stringify(before);
@@ -1433,40 +1433,40 @@
     x.setRequestHeader("Content-Type", UPD_TYPE);
     x.setRequestHeader("Authorization", "Bearer " + api.token);
     const bar = (v) => { if (UPD.bar) { UPD.bar.hidden = v === null; if (v !== null) UPD.bar.value = v; } };
-    x.upload.onprogress = (e) => { if (e.lengthComputable) { UPD.pct = Math.round(e.loaded * 100 / e.total); bar(UPD.pct); updateShow("Envoi… " + UPD.pct + " %", false); } };
-    x.upload.onload = () => updateShow("Vérification par le robot…", false);
+    x.upload.onprogress = (e) => { if (e.lengthComputable) { UPD.pct = Math.round(e.loaded * 100 / e.total); bar(UPD.pct); updateShow(T("Envoi… {0} %", UPD.pct), false); } };
+    x.upload.onload = () => updateShow(T("Vérification par le robot…"), false);
     const done = () => { UPD.xhr = null; bar(null); updateReady(); };
     x.onload = () => {
       done();
       let d = null; try { d = JSON.parse(x.responseText); } catch (_) {}
-      if (x.status === 401) { api.token = null; store.set("token", null); return updateShow("Refusé : appairage perdu, appaire de nouveau cet appareil.", true); }
+      if (x.status === 401) { api.token = null; store.set("token", null); return updateShow(T("Refusé : appairage perdu, appaire de nouveau cet appareil."), true); }
       if (x.status === 202 && d) { UPD.expect = d.version; UPD.last = d.state; updateShow(updateText(d)[0], false); return updateFollow(); }
-      updateShow("Refusé : " + ((d && (d.error || d.reason)) || "erreur " + x.status), true);
+      updateShow(T("Refusé : {0}", (d && (d.error || d.reason)) || T("erreur {0}", x.status)), true);
     };
     x.onerror = () => { done(); updateExplain(snap); };
-    bar(0); updateShow("Envoi… 0 %", false);
+    bar(0); updateShow(T("Envoi… {0} %", 0), false);
     x.send(f);
   }
   function updateSection() {
-    const title = h("h2", null, "Mise à jour");
+    const title = h("h2", null, T("Mise à jour"));
     if (!api.token) return h("section", { class: "set" }, title,
-      h("p", { class: "muted small" }, "Installe sur le robot l'APK compilé sur ce PC. Réservé aux appareils appairés."),
-      h("button", { class: "btn ghost", onclick: () => pairSheet(() => render()) }, "Appairer cet appareil"));
+      h("p", { class: "muted small" }, T("Installe sur le robot l'APK compilé sur ce PC. Réservé aux appareils appairés.")),
+      h("button", { class: "btn ghost", onclick: () => pairSheet(() => render()) }, T("Appairer cet appareil")));
     // la page peut être redessinée pendant un envoi : barre, bouton et message sont repris de UPD
     const msg = UPD.el = h("p", { class: "note", role: "status", "aria-live": "polite", hidden: true });
     const sending = UPD.xhr instanceof XMLHttpRequest;
-    const bar = UPD.bar = h("progress", { class: "upd-bar", max: "100", value: String(sending ? UPD.pct : 0), hidden: !sending, "aria-label": "Progression de l'envoi" });
-    const file = UPD.file = h("input", { type: "file", id: "upd-file", accept: ".apk," + UPD_TYPE, "aria-label": "Fichier .apk de Bae Cuisine" });
-    const send = UPD.send = h("button", { class: "btn primary", disabled: true }, "Envoyer au robot");
+    const bar = UPD.bar = h("progress", { class: "upd-bar", max: "100", value: String(sending ? UPD.pct : 0), hidden: !sending, "aria-label": T("Progression de l'envoi") });
+    const file = UPD.file = h("input", { type: "file", id: "upd-file", accept: ".apk," + UPD_TYPE, "aria-label": T("Fichier .apk de Bae Cuisine") });
+    const send = UPD.send = h("button", { class: "btn primary", disabled: true }, T("Envoyer au robot"));
     file.addEventListener("change", updateReady);
     send.addEventListener("click", () => { const f = file.files && file.files[0]; if (f && !UPD.xhr) updateSend(f); });
     updateShow(UPD.msg[0], UPD.msg[1]);
     updateReady();
     if (!UPD.xhr) setTimeout(updateFollow, 0);   // un envoi en attente ou en cours d'installation reste suivi
     return h("section", { class: "set" }, title,
-      h("p", { class: "muted small" }, "Installe sur le robot l'APK compilé sur ce PC (app\\build\\outputs\\apk\\release\\app-release.apk). Le robot vérifie qu'il s'agit de Bae Cuisine, " +
-        "signé par la même clé et plus récent, puis demande une confirmation sur son écran. 64 Mo au maximum."),
-      h("label", { class: "field", for: "upd-file" }, h("span", null, "Fichier .apk"), file),
+      h("p", { class: "muted small" }, T("Installe sur le robot l'APK compilé sur ce PC ({0}). Le robot vérifie qu'il s'agit de Bae Cuisine, signé par la même clé et plus récent, puis demande une confirmation sur son écran. 64 Mo au maximum.",
+        "app\\build\\outputs\\apk\\release\\app-release.apk")),
+      h("label", { class: "field", for: "upd-file" }, h("span", null, T("Fichier .apk")), file),
       bar, h("div", { class: "btn-row" }, send), msg);
   }
 

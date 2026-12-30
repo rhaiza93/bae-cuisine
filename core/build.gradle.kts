@@ -19,9 +19,10 @@ dependencies {
 }
 
 tasks.test {
-    // I18nTest lit les sources de app/ : les déclarer pour que Gradle relance le test quand elles changent.
+    // I18nTest et WebI18nTest lisent les sources de app/ : les déclarer pour que Gradle relance le test quand elles changent.
     inputs.dir("../app/src/main/kotlin").withPropertyName("appKotlin").optional()
     inputs.dir("../app/src/main/assets/lang").withPropertyName("appLang").optional()
+    inputs.dir("../app/src/main/assets/web").withPropertyName("appWeb").optional()
     // TwinIntegrationTest s'exécute seulement si tools/twin.py tourne (sinon ignoré).
     testLogging { events("passed", "skipped", "failed") }
 }

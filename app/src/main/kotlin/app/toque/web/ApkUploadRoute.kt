@@ -1,5 +1,6 @@
 package app.toque.web
 
+import app.toque.core.i18n.tr
 import app.toque.core.update.ApkArchive
 import app.toque.core.update.ApkFacts
 import app.toque.core.update.ApkUpload
@@ -35,14 +36,14 @@ class ApkUploadRoute(val slot: UploadSlot, private val host: UpdateHost, private
 
     fun receive(head: Head, input: InputStream, device: String, socket: Socket?): Outcome {
         if (!ApkUpload.typeAccepted(head.header("content-type")))
-            return refuse(input, socket, 415, "Envoie le fichier .apk tel quel (type ${ApkUpload.TYPE}).")
+            return refuse(input, socket, 415, tr("Envoie le fichier .apk tel quel (type %s).", ApkUpload.TYPE))
         val len = when (val l = ApkUpload.checkLength(head.headers["content-length"])) {
             is ApkUpload.Length.Refused -> return refuse(input, socket, l.status, l.message)
             is ApkUpload.Length.Ok -> l.bytes
         }
         val dir = host.dir
         val ticket = slot.begin(device, len, dir)
-            ?: return refuse(input, socket, 409, "Une mise à jour est déjà en cours d'envoi ou attend sur l'écran du robot.")
+            ?: return refuse(input, socket, 409, tr("Une mise à jour est déjà en cours d'envoi ou attend sur l'écran du robot."))
         val file = File(dir, ticket.name)
         val sha: String
         try {
@@ -52,19 +53,19 @@ class ApkUploadRoute(val slot: UploadSlot, private val host: UpdateHost, private
             //noinspection UsableSpace
             if (dir.usableSpace in 1 until len + SPARE_BYTES) {
                 slot.aborted(ticket)
-                return refuse(input, socket, 507, "Pas assez de place sur le robot pour cette mise à jour.")
+                return refuse(input, socket, 507, tr("Pas assez de place sur le robot pour cette mise à jour."))
             }
             socket?.soTimeout = ApkUpload.READ_TIMEOUT_MS
             sha = copy(input, file, len)
         } catch (e: HttpError) {
             file.delete()
             slot.aborted(ticket)
-            return Outcome(Response.error(e.status, e.message ?: "Envoi refusé"), 'A', "mise à jour : envoi interrompu (${e.message})")
+            return Outcome(Response.error(e.status, e.message ?: tr("Envoi refusé")), 'A', "mise à jour : envoi interrompu (${e.message})")
         } catch (e: IOException) {
             file.delete()
             slot.aborted(ticket)
             val timeout = e is SocketTimeoutException
-            return Outcome(Response.error(if (timeout) 408 else 400, if (timeout) "Envoi trop lent : réessaie." else "Envoi interrompu."), 'A',
+            return Outcome(Response.error(if (timeout) 408 else 400, if (timeout) tr("Envoi trop lent : réessaie.") else tr("Envoi interrompu.")), 'A',
                 "mise à jour : envoi interrompu (${if (timeout) "délai" else "connexion"})")
         } catch (e: Throwable) {
             file.delete()
@@ -87,7 +88,7 @@ class ApkUploadRoute(val slot: UploadSlot, private val host: UpdateHost, private
         }
         val view = slot.view()
         if (p == null) {
-            val why = view["reason"]?.toString() ?: "Mise à jour refusée."
+            val why = view["reason"]?.toString() ?: tr("Mise à jour refusée.")
             return Outcome(Response.json(422, LinkedHashMap(view).apply { put("error", why) }), 'A', "mise à jour refusée : $why")
         }
         return Outcome(Response.json(202, view), 'I',
@@ -106,11 +107,11 @@ class ApkUploadRoute(val slot: UploadSlot, private val host: UpdateHost, private
             val buf = ByteArray(64 * 1024)
             while (got < len) {
                 val n = input.read(buf, 0, minOf(buf.size.toLong(), len - got).toInt())
-                if (n < 0) throw HttpError(400, "Envoi incomplet : réessaie.")
+                if (n < 0) throw HttpError(400, tr("Envoi incomplet : réessaie."))
                 out.write(buf, 0, n)
                 md.update(buf, 0, n)
                 got += n
-                if (System.nanoTime() > deadline) throw HttpError(408, "Envoi trop lent : réessaie.")
+                if (System.nanoTime() > deadline) throw HttpError(408, tr("Envoi trop lent : réessaie."))
             }
             out.fd.sync()
         }
