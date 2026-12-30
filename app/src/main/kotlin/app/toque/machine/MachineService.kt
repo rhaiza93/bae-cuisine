@@ -127,6 +127,7 @@ class MachineService : Service() {
             prefs.probeSeen = true
             log.write("capteurs", "sonde du bol déjà vérifiée (mémorisée)")
         }
+        val hardware = mode == Prefs.Mode.HARDWARE
         val l = MachineLoop(
             transportFactory = factory,
             config = ControllerConfig(
@@ -136,17 +137,34 @@ class MachineService : Service() {
                 emptyBowlCoveredG =
                     if (mode == Prefs.Mode.HARDWARE) prefs.emptyBowlCoveredG else NO_EMPTY_BOWL_REF,
             ),
-            onSnapshot = { s -> main.post { publish(s) } },
+            onSnapshot = { s -> main.post { publish(s, hardware) } },
             onEvent = { e -> main.post { broadcastEvent(e) } },
             log = { line -> log.write("machine", line) },
+            codec = codec,
         )
         loop = l
         l.start()
         log.write("machine", "boucle démarrée en mode ${mode.label}")
     }
 
-    private fun publish(s: Snapshot) {
+    /** [hardware] : la boucle qui a publié [s] est branchée sur le robot (et non une démo ou le jumeau). */
+    private fun publish(s: Snapshot, hardware: Boolean) {
         try { watcher.observe(s) } catch (_: Throwable) {}
+        // Référence de bol vide : conservée à CHAQUE changement, pas seulement quand on la relève. Une
+        // référence abandonnée par doute (cf. MachineController.observeTare) doit rester abandonnée au
+        // redémarrage suivant, sans quoi l'état sûr se changerait tout seul en état optimiste.
+        // Seulement depuis une boucle branchée sur le robot : celle d'une démo ne sait rien de son bol, et
+        // une mesure encore en route d'une boucle remplacée garde le mode de la sienne.
+        if (hardware && s.emptyBowlG != prefs.emptyBowlG) {
+            prefs.emptyBowlG = s.emptyBowlG
+            // `== NO_EMPTY_BOWL_REF` et non `< 0` : une référence négative est une référence (carte tarée bas).
+            log.write("capteurs", if (s.emptyBowlG == NO_EMPTY_BOWL_REF) "référence de bol vide oubliée" else "poids du bol vide : ${s.emptyBowlG} g")
+        }
+        // La seconde référence, couvercle posé, suit la même règle : c'est elle qui sert pendant toute chauffe.
+        if (hardware && s.emptyBowlCoveredG != prefs.emptyBowlCoveredG) {
+            prefs.emptyBowlCoveredG = s.emptyBowlCoveredG
+            log.write("capteurs", if (s.emptyBowlCoveredG == NO_EMPTY_BOWL_REF) "référence de bol vide avec couvercle oubliée" else "poids du bol vide avec couvercle : ${s.emptyBowlCoveredG} g")
+        }
         if (!probeVerified && s.actualTempC > 0 && s.bowlDetected && prefs.mode == Prefs.Mode.HARDWARE) {
             probeVerified = true
             prefs.probeSeen = true
@@ -289,18 +307,10 @@ class MachineService : Service() {
             }
             Ipc.TURBO_UP -> l.post { c -> c.turboRelease() }
             Ipc.TARE -> l.post { c -> c.tare() }
-            Ipc.CALIBRATE_SCALE -> l.post { c ->
-                val v = c.calibrateEmptyBowl()
-                if (v.ok) prefs.emptyBowlG = c.emptyBowlReferenceG ?: NO_EMPTY_BOWL_REF
-                // La seconde pesée redevient à faire : le contrôleur l'a oubliée, la préférence aussi.
-                if (v.ok) prefs.emptyBowlCoveredG = NO_EMPTY_BOWL_REF
-                reply(to, id, v)
-            }
-            Ipc.CALIBRATE_SCALE_COVERED -> l.post { c ->
-                val v = c.calibrateEmptyBowlCovered()
-                if (v.ok) prefs.emptyBowlCoveredG = c.emptyBowlCoveredReferenceG ?: NO_EMPTY_BOWL_REF
-                reply(to, id, v)
-            }
+            // La référence est conservée par `publish`, qui suit chacun de ses changements (la seconde pesée
+            // oubliée par une nouvelle première comprise) : ici on ne fait que la relever.
+            Ipc.CALIBRATE_SCALE -> l.post { c -> reply(to, id, c.calibrateEmptyBowl()) }
+            Ipc.CALIBRATE_SCALE_COVERED -> l.post { c -> reply(to, id, c.calibrateEmptyBowlCovered()) }
             Ipc.DECLARE_NOT_HOT -> l.post { c -> reply(to, id, c.declareContentsNotHot()) }
             Ipc.ACK_FAULT -> l.post { c -> reply(to, id, c.acknowledgeFault()) }
             Ipc.RECONFIGURE -> Thread {
