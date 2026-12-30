@@ -27,10 +27,13 @@ function Get-StockHomeActivity([string]$stockPackage) {
 # It takes back what the installation gave Bae in Magisk: bae-root.sh would otherwise give silent root, at
 # every boot, to ANY app installed later under the name app.toque, whatever its signature; adbd-veilleur.sh
 # would keep restarting adbd. bae-home.sh is not listed: restore.sh removes it once the home is handed back.
+# /data/adb/bae-cert (the certificate bae-root.sh compares before giving root) goes too: it only means
+# something next to bae-root.sh, removed here, and kept it would refuse root to a Bae signed by another key
+# installed later (install-robot.ps1/.sh clear it as well, at every installation).
 # Written to sit inside su -c '...' from PowerShell 5.1: no quote of either kind (PowerShell 5.1 does not
 # escape double quotes in a native argument), spaces of the SQL escaped with backslashes. Prints "cleaned" only
 # when everything went: if Magisk refuses to delete the policy, it prints "magisk-policy-kept" and stops before
 # removing anything (Android gives a freed uid to the next app installed, which would inherit a silent root rule).
 function Get-UninstallCleanup {
-    return 'U=$(stat -c %u /data/data/app.toque 2>/dev/null); [ -z $U ] || magisk --sqlite DELETE\ FROM\ policies\ WHERE\ uid=$U || { echo magisk-policy-kept; exit 3; }; rm -f /data/adb/service.d/bae-root.sh /data/adb/service.d/adbd-veilleur.sh && echo cleaned'
+    return 'U=$(stat -c %u /data/data/app.toque 2>/dev/null); [ -z $U ] || magisk --sqlite DELETE\ FROM\ policies\ WHERE\ uid=$U || { echo magisk-policy-kept; exit 3; }; rm -f /data/adb/service.d/bae-root.sh /data/adb/service.d/adbd-veilleur.sh /data/adb/bae-cert && echo cleaned'
 }

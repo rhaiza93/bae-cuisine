@@ -71,7 +71,7 @@ class Updater(private val context: Context) {
         val dir = File(context.cacheDir, "maj")
         dir.mkdirs()
         dir.listFiles()?.forEach { it.delete() }
-        val file = File(dir, "BaeCuisine-${r.version}.apk")
+        val file = File(dir, "maj.apk")   // nom fixe : rien de la réponse GitHub n'entre dans une commande root
         val c = open(url, "application/octet-stream")
         try {
             if (c.responseCode != 200) throw Failure(tr("Téléchargement refusé (code %d)", c.responseCode))

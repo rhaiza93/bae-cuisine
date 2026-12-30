@@ -1,5 +1,6 @@
 # Publishes a Bae best bae cuisine release automatically when versionName changes in app/build.gradle.kts.
-# Robots then find it in Settings › Updates.
+# Robots then find it in Settings › Updates. Runs only in the repository that distributes the releases (or one whose
+# variable BAE_PUBLISH is 1): on a fork, a push to main publishes nothing.
 name: Publish a release
 
 on:
@@ -16,11 +17,13 @@ concurrency:
 
 jobs:
   release:
+    if: github.repository == 'rhaiza93/bae-cuisine' || vars.BAE_PUBLISH == '1'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false   # the token is not left in .git/config, readable by Gradle and its plugins
 
       - name: App version
         id: version
@@ -34,6 +37,10 @@ jobs:
             echo "publish=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # gradle-wrapper.jar compared with the checksums published by Gradle
+      - uses: gradle/actions/wrapper-validation@v4
+        if: steps.version.outputs.publish == 'true'
+
       - uses: actions/setup-java@v4
         if: steps.version.outputs.publish == 'true'
         with:
@@ -42,7 +49,7 @@ jobs:
 
       - name: Tests and build
         if: steps.version.outputs.publish == 'true'
-        run: ./gradlew --no-daemon :core:test :app:assembleRelease
+        run: ./gradlew --no-daemon :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
 
       - name: Publish on GitHub
         if: steps.version.outputs.publish == 'true'
@@ -56,4 +63,8 @@ jobs:
           prev=$(git describe --tags --abbrev=0 2>/dev/null || true)
           if [ -n "$prev" ]; then range="$prev..HEAD"; else range="HEAD"; fi
           git log --no-merges --pretty='- %s' $range > notes.md
-          gh release create "v$v" "BaeCuisine-$v.apk" BaeCuisine-Installeur.zip --title "Bae best bae cuisine $v" --notes-file notes.md --target "$GITHUB_SHA"
+          # checksums published with the release (install-robot.sh compares the downloaded APK with them),
+          # and the signing certificate, to compare with the one of the APK installed on the robot
+          sha256sum "BaeCuisine-$v.apk" BaeCuisine-Installeur.zip > SHA256SUMS
+          { echo; echo "Certificat de signature : $(keytool -printcert -jarfile "BaeCuisine-$v.apk" | grep -m1 'SHA256:' | sed 's/.*SHA256: *//')"; } >> notes.md
+          gh release create "v$v" "BaeCuisine-$v.apk" BaeCuisine-Installeur.zip SHA256SUMS --title "Bae best bae cuisine $v" --notes-file notes.md --target "$GITHUB_SHA"

@@ -43,6 +43,8 @@ object Releases {
         @Suppress("UNCHECKED_CAST")
         val o = Json.parse(json) as? Map<String, Any?> ?: throw IllegalArgumentException("réponse GitHub illisible")
         val tag = o["tag_name"] as? String ?: throw IllegalArgumentException("version sans numéro")
+        // le numéro finit dans des noms de fichiers et des commandes : chiffres et points seulement
+        if (!versionOf(tag).matches(Regex("[0-9]{1,6}(\\.[0-9]{1,6}){0,3}"))) throw IllegalArgumentException("numéro de version invalide")
         @Suppress("UNCHECKED_CAST")
         val assets = (o["assets"] as? List<Any?>).orEmpty().mapNotNull { it as? Map<String, Any?> }
         val apk = assets.firstOrNull { (it["name"] as? String)?.endsWith(".apk", ignoreCase = true) == true }

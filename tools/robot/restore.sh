@@ -6,6 +6,10 @@
 # The package is NOT guessed here: Bae disabled the motor service of the package of *this* robot,
 # so re-enabling the other robot's package would leave the stock app unable to cook.
 # The home activity is optional: set-home-activity finds the home activity of a bare package.
+# Bae is DISABLED here, not removed, so /data/adb/bae-cert is left alone on purpose: as long as
+# bae-root.sh stays in service.d, that record is what keeps it from giving root to another app
+# installed later as app.toque. Removing Bae for good (restore-robot.ps1 -Uninstall) deletes
+# bae-root.sh, its Magisk policy and bae-cert together (Get-UninstallCleanup in robot-model.ps1).
 P="$1"
 H="$2"
 if [ -z "$P" ]; then
