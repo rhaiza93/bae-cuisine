@@ -3,6 +3,7 @@ package app.toque.ui
 import android.content.Context
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
@@ -26,6 +27,8 @@ class KnobNav(private val roots: () -> List<View>, private val first: () -> View
     private var index = -1
     private var editing = false
     private var painted: View? = null
+    /** Moment où le cadre a sauté tout seul sur un autre élément (l'écran s'est reconstruit sous lui), 0 sinon. */
+    private var relocatedAt = 0L
     private val frame = GradientDrawable().apply { setColor(0) }
 
     fun clear() {
@@ -74,6 +77,12 @@ class KnobNav(private val roots: () -> List<View>, private val first: () -> View
             repaintLater()
             return true
         }
+        // Le cadre vient de se poser seul sur un nouvel élément (par exemple « Lancer » qui prend la place
+        // de « J'ai vérifié ») : un deuxième appui rapide ne doit pas le déclencher sans l'avoir vu.
+        if (KnobGuard.ignorePress(SystemClock.uptimeMillis(), relocatedAt)) {
+            repaintLater()
+            return true
+        }
         val v = t.view
         if (v.isShown && v.isEnabled) {
             if (t.item >= 0 && v is AbsListView) {
@@ -110,6 +119,7 @@ class KnobNav(private val roots: () -> List<View>, private val first: () -> View
         current = t
         index = i
         editing = false
+        relocatedAt = 0L   // la personne a choisi cet élément elle-même
         val v = t.view
         if (t.item >= 0 && v is AbsListView) {
             val child = v.getChildAt(t.item - v.firstVisiblePosition)
@@ -138,6 +148,7 @@ class KnobNav(private val roots: () -> List<View>, private val first: () -> View
                     index = index.coerceAtMost(all.size - 1)
                     current = all[index]
                     editing = false
+                    relocatedAt = SystemClock.uptimeMillis()
                 }
             }
             paint()
@@ -214,4 +225,13 @@ class KnobNav(private val roots: () -> List<View>, private val first: () -> View
             v.tag = Adjuster(onTurn)
         }
     }
+}
+
+/** Garde de la molette après un déplacement du cadre que la personne n'a pas fait (fonction pure, testée). */
+object KnobGuard {
+    /** Un rebond ou un double appui tombe sous ce délai ; un appui voulu après avoir vu le cadre, au-delà. */
+    const val RELOCATE_GUARD_MS = 700L
+
+    /** [relocatedAt] : instant du dernier déplacement tout seul (horloge `uptimeMillis`), 0 s'il n'y en a pas. */
+    fun ignorePress(now: Long, relocatedAt: Long): Boolean = relocatedAt > 0L && now - relocatedAt < RELOCATE_GUARD_MS
 }
