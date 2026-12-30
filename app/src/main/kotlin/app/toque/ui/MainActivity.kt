@@ -119,11 +119,7 @@ class MainActivity : Activity() {
         }
         WebControl.onPhoneStart = { main.post { askStart() } }
         WebControl.onUpdate = { offerUpdate() }
-        KitchenTimer.onEnd = { msg ->
-            cue(Sounds.Cue.TIMER)
-            app.led.notice()
-            confirm(msg, tr("Le temps est écoulé."), tr("OK"), tr("Fermer"), icon = Icon.Kind.TIMER) {}
-        }
+        KitchenTimer.onEnd = onTimerEnd
         overlay = FrameLayout(this)
         overlay.visibility = View.GONE
         root.addView(overlay, Ui.flp())
@@ -132,6 +128,7 @@ class MainActivity : Activity() {
         app.machine.connect()
         app.recipes.load()
         SyncService.schedule(this)
+        main.post { if (!isFinishing) resumeKitchenTimer() }
         push(HomeScreen(this))
         if (reopenSettings) {
             reopenSettings = false
@@ -230,7 +227,32 @@ class MainActivity : Activity() {
         super.onStop()
     }
 
+    private val onTimerEnd: (String) -> Unit = { msg ->
+        cue(Sounds.Cue.TIMER)
+        app.led.notice()
+        // jamais par-dessus une autre fenêtre (confirmation « Lancer », feuille Turbo…) : elle serait remplacée
+        if (overlay.visibility != View.VISIBLE) confirm(msg, tr("Le temps est écoulé."), tr("OK"), tr("Fermer"), icon = Icon.Kind.TIMER) {}
+        else toast(msg, Ui.WARN)
+    }
+
+    /**
+     * Appelé une fois l'écran d'accueil en place. Un minuteur lancé avant une relance de l'interface
+     * (plantage, mise à jour, changement de langue) reprend, ou sonne s'il est passé entre-temps. Une fin
+     * arrivée quand aucune interface n'était là pour la montrer (KitchenTimer a rouvert Bae) est dite.
+     */
+    private fun resumeKitchenTimer() {
+        KitchenTimer.restore(this)
+        KitchenTimer.pendingMessage?.let { msg ->
+            KitchenTimer.pendingMessage = null
+            main.postDelayed({ if (!isFinishing) onTimerEnd(msg) }, 900)
+        }
+    }
+
     override fun onDestroy() {
+        // une activité détruite (recreate(), relance) ne reçoit plus la fin du minuteur : sinon elle la montrerait
+        // sur un écran disparu et personne ne la verrait. Seulement si c'est encore le nôtre : la nouvelle
+        // activité a pu déjà poser le sien.
+        if (KitchenTimer.onEnd === onTimerEnd) KitchenTimer.onEnd = null
         super.onDestroy()
     }
 
