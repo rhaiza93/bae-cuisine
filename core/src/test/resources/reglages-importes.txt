@@ -1,0 +1,37 @@
+# Réglages lus dans le texte d'une étape importée : mêmes réponses du robot (Cookomix.setting) et de la page du
+# téléphone (parseSetting dans app.js). Vérifié par SettingParityTest (core) et tools/web-dev/test-reglages.js.
+# Une ligne : texte, tabulation, attendu. Attendu : « aucun » (étape à la main), « manuel <secondes> v<vitesse> <°C>
+# [inverse] », « turbo <impulsions> », « petrir <secondes> », « vapeur <secondes> ».
+Pulvériser 15 sec/vitesse 10.	manuel 15 v10 0
+Chauffer 5 min 30 sec/80°C/vitesse 1.	manuel 330 v1 80
+Cuire 10 min/100°C/vitesse 5	manuel 600 v3 100
+Mixer 1 min/vitesse 8	manuel 60 v8 0
+Mixer 20 min/vitesse 8	manuel 900 v8 0
+Chauffer 10 min/37°C/vitesse 2	manuel 600 v2 37
+Chauffer 10 min/43°C/vitesse 2	manuel 600 v2 45
+Chauffer 5 min/80 degrés/vitesse 1	manuel 300 v1 80
+Préchauffer le four à 180°C.	aucun
+Verser dans un moule.	aucun
+Cuire 20 min/Varoma/vitesse 1	vapeur 1200
+Pétrir 2 min	petrir 120
+Pétrir 5 min	petrir 120
+Turbo 2 sec.	turbo 2
+Turbo	turbo 2
+Mixer 30 sec/vitesse 5, sans turbo.	manuel 30 v5 0
+Ne pas utiliser le turbo : mixer 30 sec/vitesse 5.	manuel 30 v5 0
+Mijoter 1 h 30 min/100°C/vitesse 1	manuel 5400 v1 100
+Mijoter 1 h 30/90°C/sens inverse/vitesse 1	manuel 5400 v1 90 inverse
+Cuire 0,5 h à 100° vitesse 2	manuel 1800 v2 100
+Cuire 1,5 h/100°C/vitesse 1	manuel 5400 v1 100
+Cuire 1 h 90 °C vitesse 1	manuel 3600 v1 90
+Hacher 5 sec/vitesse 7, puis cuire 3 min/100°C/vitesse 1.	aucun
+Enfourner 25 min à 120°.	aucun
+Cuire au four 25 min à 100 °C.	aucun
+Laisser reposer 4 h, puis cuire 10 min/100°C/vitesse 1	aucun
+Cuire 10 min/100°C/vitesse 1, puis 30 sec de repos	aucun
+# texte hostile (nombres géants) : borné, jamais d'exception ni de durée hors des limites du robot
+Cuire 99999999999999999999 h/100°C/vitesse 1	manuel 5940 v1 100
+Cuire 9999999999999 h/100°C/vitesse 1	manuel 5940 v1 100
+Cuire 99999999999999999999 min/100°C/vitesse 1	manuel 5940 v1 100
+Mixer 99999999999999999999 sec/vitesse 5	aucun
+Mixer 30 sec/vitesse 99999999999999999999	aucun

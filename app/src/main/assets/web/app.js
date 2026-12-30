@@ -1478,22 +1478,61 @@
     const m = UNIT_RE.exec(line.trim().replace(/^[-•*·]\s*/, ""));
     return m ? { qty: m[1].replace(",", "."), unit: m[2] || "", name: m[3].trim() } : { qty: "", unit: "", name: line.trim().replace(/^[-•*·]\s*/, "") };
   }
+  // <lecture-reglage>
+  // Même lecture que le robot (Cookomix.setting) : mêmes cas, core/src/test/resources/reglages-importes.txt, vérifiés des
+  // deux côtés (SettingParityTest lance tools/web-dev/test-reglages.js). null : étape à la main (four, plusieurs réglages
+  // dans l'étape, durées séparées). Sans lookbehind (navigateurs anciens) : « pas précédé d'un chiffre » est le groupe 1.
+  const RG = {
+    oven: /\b(four|enfourn\w*|prechauff\w*)\b/,
+    // « 1 h 30 min », « 1 h 30 », « 0,5 h » ; pas « 1 h 90 °C » (90 est la température)
+    hours: /(^|[^\d,.])(\d+)(?:[,.](\d+))?\s*(?:heures?|h)(?![a-z])(?:\s*(\d{1,2})(?!\d)(?!\s*°|\s*degres?)(?!\s*(?:s|sec|secondes?)\b)(?:\s*(?:min|minutes|mn)\b)?)?/,
+    minutes: /(^|[^\d,.])(\d+(?:[.,]\d+)?)\s*(min|minutes|mn)\b/g,
+    seconds: /(^|[^\d,.])(\d+)\s*(s|sec|secondes?)\b/g,
+    temp: /(\d{2,3})\s*(?:°|degres?\b)/g,
+    speed: /vitesse\s*(\d+)/g,
+    noTurbo: /\b(sans|pas|jamais)\s+(\w+\s+){0,2}turbo/g,
+  };
+  // nombres comme le robot : au-delà d'un Int (vitesse) ou d'un Long (secondes), illisible
+  const rgInt = (d) => (d.replace(/^0+/, "").length <= 10 && Number(d) <= 2147483647 ? Number(d) : null);
+  const rgLong = (d) => { const s = d.replace(/^0+/, "") || "0"; return s.length < 19 || (s.length === 19 && s <= "9223372036854775807") ? Number(s) : null; };
+  const rgAll = (re, t) => { const out = []; re.lastIndex = 0; let m; while ((m = re.exec(t))) { out.push(m); if (!m[0]) re.lastIndex++; } return out; };
+  // position du nombre lui-même (après le caractère qui le précède)
+  const rgStart = (m) => m.index + m[1].length, rgEnd = (m) => m.index + m[0].length;
   function parseSetting(text) {
     const t = Guide.norm(text);
-    const mn = /(\d+(?:[.,]\d+)?)\s*(min|minutes|mn)\b/.exec(t), sc = /(\d+)\s*(s|sec|secondes?)\b/.exec(t);
-    // « 5 min 30 sec » : les deux s'additionnent
-    const seconds = (mn ? Math.round(parseFloat(mn[1].replace(",", ".")) * 60) : 0) + (sc ? Number(sc[1]) : 0);
-    const temp = /(\d{2,3})\s*°/.exec(t), sp = /vitesse\s*(\d+)/.exec(t);
-    if (/turbo/.test(t)) return { program: "turbo", pulses: Math.max(1, Math.min(10, seconds || 2)) };
+    // four : jamais un réglage du robot, même à basse température (« Enfourner 25 min à 120° »)
+    if (RG.oven.test(t)) return null;
+    // plusieurs réglages dans l'étape (« 5 sec/vitesse 7, puis 3 min/100°C/vitesse 1 ») : rien de fusionné
+    if (rgAll(RG.speed, t).length > 1 || rgAll(RG.temp, t).length > 1) return null;
+    const hr = RG.hours.exec(t);
+    // la correspondance des heures est effacée (mêmes positions) pour lire le reste
+    const rest = hr ? t.slice(0, rgStart(hr)) + " ".repeat(rgEnd(hr) - rgStart(hr)) + t.slice(rgEnd(hr)) : t;
+    const mins = rgAll(RG.minutes, rest), secs = rgAll(RG.seconds, rest);
+    // « reposer 4 h, puis cuire 10 min » : des durées séparées ne s'additionnent jamais
+    if (mins.length > 1 || secs.length > 1 || (hr && (mins.length || secs.length))) return null;
+    const mn = mins[0], sc = secs[0];
+    // les secondes ne comptent qu'accolées aux minutes (« 5 min 30 sec »)
+    if (mn && sc && (rgStart(sc) < rgEnd(mn) || rest.slice(rgEnd(mn), rgStart(sc)).trim())) return null;
+    const max = 24 * 3600;
+    // texte hostile (nombres géants) : borné avant toute multiplication
+    const hourSec = hr ? Math.round(Math.min(Number(hr[2] + "." + (hr[3] || "0")), 24) * 3600) + (hr[4] ? Number(hr[4]) * 60 : 0) : 0;
+    const minSec = mn ? Math.round(Math.min(parseFloat(mn[2].replace(",", ".")), 24 * 60) * 60) : 0;
+    let secSec = 0;
+    if (sc) { const v = rgLong(sc[2]); if (v === null) return null; secSec = Math.min(v, max); }
+    const seconds = Math.max(0, Math.min(max, hourSec + minSec + secSec));
+    const tm = rgAll(RG.temp, t)[0], sm = rgAll(RG.speed, t)[0];
+    const temp = tm ? Number(tm[1]) : null, sp = sm ? rgInt(sm[1]) : null;
+    if (/turbo/.test(t.replace(RG.noTurbo, " "))) return { program: "turbo", pulses: Math.max(1, Math.min(10, seconds || 2)) };
     if (/petri|malax/.test(t) && seconds) return { program: "petrir", seconds: Math.min(120, seconds) };
     if (/vapeur|varoma/.test(t) && seconds) return { program: "vapeur", seconds: Math.min(99 * 60, seconds) };
-    if (!seconds || (!sp && !temp)) return null;
-    let tempC = temp ? Math.round(Number(temp[1]) / 5) * 5 : 0; if (tempC > 130) return null;   // four : pas un réglage robot
-    if (tempC && tempC < 45) tempC = Number(temp[1]) <= 41 ? 37 : 45;   // le robot propose 37, puis 45 à 130 °C
+    if (!seconds || (sp === null && temp === null)) return null;
+    let tempC = temp !== null ? Math.round(temp / 5) * 5 : 0; if (tempC > 130) return null;   // four : pas un réglage robot
+    if (tempC && tempC < 45) tempC = temp <= 41 ? 37 : 45;   // le robot propose 37, puis 45 à 130 °C
     // ramené dans les limites du robot (Safety.kt) : la recette collée reste enregistrable, les puces montrent la valeur retenue
-    const reverse = /sens inverse|inverse/.test(t); let speed = Math.max(1, Math.min(10, sp ? Number(sp[1]) : 1)); if (tempC || reverse) speed = Math.min(3, speed);
+    const reverse = /inverse/.test(t); let speed = Math.max(1, Math.min(10, sp === null ? 1 : sp)); if (tempC || reverse) speed = Math.min(3, speed);
     return { program: "manuel", seconds: Math.min((speed > 6 ? 15 : 99) * 60, seconds), speed, tempC, reverse };
   }
+  // </lecture-reglage>
   function parsePasted(text) {
     const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     const out = { title: "", ingredients: [], steps: [] };

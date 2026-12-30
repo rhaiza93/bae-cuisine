@@ -62,6 +62,51 @@ class CookomixTest {
         assertEquals(app.toque.core.recipes.StepProgram.STEAM, Cookomix.setting("Cuire 20 min/Varoma/vitesse 1")!!.program)
     }
 
+    /** COOK-M6 : heures, plusieurs réglages, four, « degrés », Turbo dans une négation. */
+    @Test fun trickySettings() {
+        assertEquals(90 * 60, Cookomix.setting("Mijoter 1 h 30 min/100°C/vitesse 1")!!.seconds)
+        assertEquals(90 * 60, Cookomix.setting("Mijoter 1 h 30/90°C/sens inverse/vitesse 1")!!.seconds)
+        // deux réglages dans une étape : rien de fusionné, l'étape se fait à la main
+        assertNull(Cookomix.setting("Hacher 5 sec/vitesse 7, puis cuire 3 min/100°C/vitesse 1."))
+        // four, même à moins de 130 °C
+        assertNull(Cookomix.setting("Enfourner 25 min à 120°."))
+        assertNull(Cookomix.setting("Cuire au four 25 min à 100 °C."))
+        assertEquals(80, Cookomix.setting("Chauffer 5 min/80 degrés/vitesse 1")!!.tempC)
+        assertEquals(app.toque.core.recipes.StepProgram.MANUAL, Cookomix.setting("Mixer 30 sec/vitesse 5, sans turbo.")!!.program)
+        assertEquals(app.toque.core.recipes.StepProgram.MANUAL, Cookomix.setting("Ne pas utiliser le turbo : mixer 30 sec/vitesse 5.")!!.program)
+        assertEquals(app.toque.core.recipes.StepProgram.TURBO, Cookomix.setting("Turbo 2 sec.")!!.program)
+    }
+
+    @Test fun heuresDecimalesEtDurees() {
+        // « 0,5 h » : une demi-heure, jamais 5 h ramenées à 99 min
+        assertEquals(30 * 60, Cookomix.setting("Cuire 0,5 h à 100° vitesse 2")!!.seconds)
+        assertEquals(90 * 60, Cookomix.setting("Cuire 1,5 h/100°C/vitesse 1")!!.seconds)
+        // repos puis cuisson : les durées ne s'additionnent pas, étape à la main
+        assertNull(Cookomix.setting("Laisser reposer 4 h, puis cuire 10 min/100°C/vitesse 1"))
+        // secondes qui ne suivent pas les minutes : à la main
+        assertNull(Cookomix.setting("Cuire 10 min/100°C/vitesse 1, puis 30 sec de repos"))
+        assertEquals(5 * 60 + 30, Cookomix.setting("Chauffer 5 min 30 sec/80°C/vitesse 1")!!.seconds)
+        assertEquals(90 * 60, Cookomix.setting("Mijoter 1 h 30 min/100°C/vitesse 1")!!.seconds)
+        // « 1 h 90 °C » : 90 est la température, pas des minutes
+        val m = Cookomix.setting("Cuire 1 h 90 °C vitesse 1")!!
+        assertEquals(60 * 60, m.seconds)
+        assertEquals(90, m.tempC)
+    }
+
+    @Test fun texteHostileSansException() {
+        for (s in listOf("Cuire 99999999999999999999 h/100°C/vitesse 1", "Cuire 9999999999999 h/100°C/vitesse 1",
+            "Cuire 99999999999999999999 min/100°C/vitesse 1", "Mixer 99999999999999999999 sec/vitesse 5",
+            "Cuire 1 h 30 min 99999999999999999999 sec/100°C/vitesse 1")) {
+            val m = Cookomix.setting(s)
+            if (m != null) org.junit.Assert.assertTrue(s, m.seconds in 0..24 * 3600)
+        }
+        // page entière hostile (WebService appelle parse sans try/catch)
+        val html = """<script type="application/ld+json">{"@type":"Recipe","name":"X","recipeYield":"99999999999999999999",
+            "totalTime":"P99999999999999999999DT99999999999H","recipeIngredient":["Eau - 99999999999999999999 grammes"],
+            "recipeInstructions":["Cuire 99999999999999999999,99999999999999999999 h/100°C/vitesse 1"]}</script>"""
+        assertNotNull(Cookomix.parse(html, "https://www.cookomix.com/recettes/x/"))
+    }
+
     @Test fun durations() {
         assertEquals(80, Cookomix.minutes("PT1H20M"))
         assertEquals(15, Cookomix.minutes("PT15M"))
