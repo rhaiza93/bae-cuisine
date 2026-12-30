@@ -77,5 +77,9 @@ class Regimes(json: String) {
             val s = if (servings > 0) servings else 1
             return kcal > 1500 || (kcal > 1000 && s <= 2) || (kcal > 700 && s <= 3 && plat in setOf("Sauces et bases", "Bases sucrées", "Pains", "Confiseries"))
         }
+
+        /** Calories par portion affichées, dans la liste comme dans la fiche : 0 si inconnues ou d'un bocal entier. */
+        fun shownKcal(kcal: Int, servings: Int, plat: String): Int =
+            if (kcal <= 0 || batchKcal(kcal, servings, plat)) 0 else kcal
     }
 }

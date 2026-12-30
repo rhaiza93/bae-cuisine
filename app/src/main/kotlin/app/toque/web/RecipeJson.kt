@@ -32,7 +32,7 @@ object RecipeJson {
     }
 
     // ------------------------------------------------------------ résumé et fiche
-    fun summary(r: Recipe, favorite: Boolean, a: Analysis = analyze(r), c: RecipeClass.Result = RecipeClass.classify(r)): LinkedHashMap<String, Any?> {
+    fun summary(r: Recipe, favorite: Boolean, a: Analysis = analyze(r), c: RecipeClass.Result = RecipeClass.classify(r), kcal: Int = 0): LinkedHashMap<String, Any?> {
         val names = r.allIngredients.map { it.name }
         // liste allégée (~30 % de moins) : pas de « keywords » (= les ingrédients, recalculés sur le téléphone),
         // « favorite » seulement s'il est vrai, pas de calories inconnues
@@ -41,10 +41,13 @@ object RecipeJson {
             "minutes" to r.totalMinutes, "servings" to r.servings, "difficulty" to (if (r.difficulty > 0) r.difficulty else 1),
             "source" to r.source.name.lowercase(Locale.ROOT), "image" to r.image.isNotBlank(),
             "stops" to a.stops, "tags" to r.tags.filter { ':' !in it }, "ing" to names.take(30),
-        ).apply { if (favorite) put("favorite", true) }
+        ).apply {
+            if (kcal > 0) put("kcal", kcal)   // calories par portion (filtres et planning du téléphone)
+            if (favorite) put("favorite", true)
+        }
     }
 
-    fun detail(r: Recipe, favorite: Boolean, canonical: Recipe = r): Map<String, Any?> {
+    fun detail(r: Recipe, favorite: Boolean, canonical: Recipe = r, kcal: Int = 0): Map<String, Any?> {
         val canonPlan = StepAnalysis.plan(canonical)
         val plan = if (canonical === r) canonPlan else RecipeTranslator.translatePlan(canonPlan, r)
         val enc = RecipeCodec.toMap(r)
@@ -79,7 +82,7 @@ object RecipeJson {
                 }
             }
         }
-        return summary(r, favorite, Analysis(steps, plan.hotBlend, plan.stops), RecipeClass.classify(canonical)).apply {
+        return summary(r, favorite, Analysis(steps, plan.hotBlend, plan.stops), RecipeClass.classify(canonical), kcal = kcal).apply {
             if (canonical !== r) {
                 put("origTitle", canonical.title)
                 if (canonical.notes.isNotBlank() && canonical.notes != r.notes) put("origNotes", canonical.notes)

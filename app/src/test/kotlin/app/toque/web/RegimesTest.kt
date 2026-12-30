@@ -39,4 +39,12 @@ class RegimesTest {
         assertTrue(Regimes.batchKcal(2000, 4, "Plats"))
         assertFalse(Regimes.batchKcal(600, 4, "Plats"))
     }
+
+    @Test fun caloriesAfficheesIdentiquesDansLaFicheEtLaListe() {
+        // une seule règle : valeur d'un bocal entier ignorée (0), sinon la valeur lue
+        assertEquals(0, Regimes.shownKcal(2000, 4, "Plats"))
+        assertEquals(0, Regimes.shownKcal(800, 2, "Pains"))
+        assertEquals(600, Regimes.shownKcal(600, 4, "Plats"))
+        assertEquals(0, Regimes.shownKcal(-5, 4, "Plats"))
+    }
 }

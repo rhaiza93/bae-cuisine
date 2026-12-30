@@ -75,7 +75,7 @@ class RobotBackend(private val app: ToqueApp, private val cook: WebCook) : WebBa
         if (id.isEmpty() || id.length > 200) return null
         val canon = app.recipes.getCanonical(id) ?: return null
         val r = app.recipes.get(id) ?: canon
-        return RecipeJson.detail(r, r.favorite, canon).let { d ->
+        return RecipeJson.detail(r, r.favorite, canon, kcal = app.recipes.shownKcal(r)).let { d ->
             val n = app.recipes.nutrition(id)
             if (n == null || n.size < 4) d else LinkedHashMap(d).apply { put("nutrition", linkedMapOf("kcal" to n[0], "glucides" to n[1], "lipides" to n[2], "proteines" to n[3])) }
         }

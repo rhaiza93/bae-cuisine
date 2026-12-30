@@ -104,6 +104,13 @@ class RecipeRepo(private val context: Context, private val prefs: Prefs = Prefs(
     /** Par portion : calories, glucides, lipides, protéines (données Lidl) ; null si inconnu. */
     fun nutrition(id: String): IntArray? = nutritionTable[id]
 
+    /** Calories par portion pour les listes, les filtres et la fiche : 0 si inconnues ou si la valeur Lidl vaut pour
+     *  tout le plat (pain, sauce…, voir [Regimes.shownKcal]). */
+    private fun listKcal(r: Recipe, plat: String): Int = Regimes.shownKcal(nutrition(r.id)?.getOrNull(0) ?: 0, r.servings, plat)
+
+    /** Même valeur que dans la liste, pour la fiche d'une recette. */
+    fun shownKcal(r: Recipe): Int = listKcal(r, RecipeClass.classify(r).plat)
+
     // ------------------------------------------------------------------ profil : régime, allergies, mode enfant
 
     @Volatile private var profileRule: ((SearchIndex.Entry) -> Boolean)? = null
@@ -247,7 +254,9 @@ class RecipeRepo(private val context: Context, private val prefs: Prefs = Prefs(
                 v.put("ord", i)
                 v.put("id", r.id)
                 v.put("json", RecipeCodec.encode(r.copy(favorite = false)))
-                val sum = RecipeJson.summary(r, false)
+                val cls = RecipeClass.classify(r)
+                val kcal = listKcal(r, cls.plat)
+                val sum = RecipeJson.summary(r, false, c = cls, kcal = kcal)
                 v.put("summary", Json.write(sum))
                 v.put("theme", sum["theme"]?.toString() ?: "")
                 v.put("cuisine", sum["cuisine"]?.toString() ?: "")
@@ -258,8 +267,7 @@ class RecipeRepo(private val context: Context, private val prefs: Prefs = Prefs(
                 v.put("ings", r.allIngredients.joinToString("|") { it.name.substringBefore(',').substringBefore('(').replace('|', ' ').trim() })
                 v.put("diets", regimes.mask(kw, r.tags))
                 v.put("difficulty", r.difficulty)
-                val kcal = nutrition(r.id)?.getOrNull(0) ?: 0
-                v.put("kcal", if (Regimes.batchKcal(kcal, r.servings, sum["plat"]?.toString() ?: "")) 0 else kcal)
+                v.put("kcal", kcal)
                 v.put("title", r.title)
                 v.put("category", r.category)
                 v.put("tags", r.tags.joinToString(TAG_SEP))
@@ -488,11 +496,13 @@ class RecipeRepo(private val context: Context, private val prefs: Prefs = Prefs(
             }
         }
         for (r in memory.values) {
+            val cls = RecipeClass.classify(r)
+            val kcal = listKcal(r, cls.plat)
             if (!translate) {
-                addRaw(r.id, Json.write(RecipeJson.summary(r, false)))
+                addRaw(r.id, Json.write(RecipeJson.summary(r, false, c = cls, kcal = kcal)))
             } else {
                 val disp = translateDisplay(r, lang)
-                val sum = RecipeJson.summary(disp, r.id in fav)
+                val sum = RecipeJson.summary(disp, r.id in fav, c = cls, kcal = kcal)
                 if (disp !== r) {
                     sum["keywords"] = regimes.keywords(r.allIngredients.map { it.name }, r.title)
                     val origShort = r.allIngredients.map { it.name }.take(30)
@@ -683,7 +693,7 @@ class RecipeRepo(private val context: Context, private val prefs: Prefs = Prefs(
     companion object {
         /** Nom du fichier local d'une photo : dernier segment de l'adresse, sans « ?… » (paramètres de Wikimedia). */
         /** À augmenter quand RecipeCleaner, le résumé ou l'index changent : le catalogue est alors préparé à nouveau. */
-        private const val PREPARE_VERSION = 4
+        private const val PREPARE_VERSION = 5   // 5 : « kcal » dans les résumés envoyés au téléphone
         private const val TAG_SEP = "\u0001"
 
         fun photoName(url: String): String = url.substringAfterLast('/').substringBefore('?')

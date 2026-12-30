@@ -47,6 +47,14 @@ class RecipeJsonTest {
         assertEquals(true, d["hotBlend"]); assertEquals(5, (d["steps"] as List<*>).size)
     }
 
+    /** WEB-M5 : même forme que autonomie.js, calories par portion seulement quand elles sont connues. */
+    @Test fun summaryCarriesKcalWhenKnown() {
+        assertEquals(420, RecipeJson.summary(soup, favorite = false, kcal = 420)["kcal"])
+        assertEquals(false, RecipeJson.summary(soup, favorite = false, kcal = 0).containsKey("kcal"))
+        assertEquals(false, RecipeJson.summary(soup, favorite = false).containsKey("kcal"))
+        assertEquals("kcal", RecipeJson.summary(soup, favorite = true, kcal = 300).keys.last { it != "favorite" })
+    }
+
     @Test fun classify() {
         fun c(title: String, vararg ing: String) =
             RecipeClass.classify(Recipe(id = "x", title = title, ingredients = listOf(IngredientGroup(items = ing.map { Ingredient(name = it) }))))
