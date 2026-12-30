@@ -139,17 +139,30 @@ class SearchIndex private constructor(private val core: Core, val entries: List<
     class Doc(val entry: Entry, val terms: String)
     class Docs(val list: List<Doc>)
 
-    /** Recettes contenant un mot : numéro × 16 + poids, dans un tableau d'entiers (pas d'objet par recette). */
+    /**
+     * Recettes contenant un mot : numéro × 32 + [ING] (le mot est dans un ingrédient) + poids du premier
+     * champ où il apparaît, dans un tableau d'entiers (pas d'objet par recette).
+     */
     private class Posting {
         var a = IntArray(4)
         var n = 0
-        fun add(doc: Int, weight: Int) {
+        fun add(doc: Int, weight: Int, ingredient: Boolean) {
             if (n == a.size) a = a.copyOf(n * 2)
-            a[n++] = doc * 16 + weight
+            a[n++] = doc * 32 + (if (ingredient) ING else 0) + weight
+        }
+        /** Le mot revient dans un champ suivant de la même recette : seul le drapeau ingrédient change. */
+        fun repeat(doc: Int, ingredient: Boolean): Boolean {
+            if (n == 0 || a[n - 1] shr 5 != doc) return false
+            if (ingredient) a[n - 1] = a[n - 1] or ING
+            return true
         }
         inline fun each(f: (Int, Int) -> Unit) {
-            for (i in 0 until n) f(a[i] shr 4, a[i] and 15)
+            for (i in 0 until n) f(a[i] shr 5, a[i] and 15)
         }
+        inline fun eachIngredient(f: (Int) -> Unit) {
+            for (i in 0 until n) if (a[i] and ING != 0) f(a[i] shr 5)
+        }
+        companion object { const val ING = 16 }
     }
 
     private class Core(docs: List<Doc>) {
@@ -168,7 +181,7 @@ class SearchIndex private constructor(private val core: Core, val entries: List<
                         val word = t.substring(from, i)
                         var p = postings[word]
                         if (p == null) { p = Posting(); postings[word] = p }
-                        p.add(index, WEIGHTS[minOf(w, 3)])
+                        if (!p.repeat(index, w == 2)) p.add(index, WEIGHTS[minOf(w, 3)], w == 2)
                     }
                     if (c == SEP) w++
                     from = i + 1
@@ -202,7 +215,10 @@ class SearchIndex private constructor(private val core: Core, val entries: List<
             add(r.category)
             for (t in r.tags) add(t)
             terms.append(SEP)
-            for (x in r.allIngredients) add(x.name)
+            // les mots des ingrédients sont tous écrits, même déjà vus dans le titre : la recherche par
+            // ingrédients doit les trouver (l'index ne compte qu'une fois un mot répété)
+            val ing = HashSet<String>()
+            for (x in r.allIngredients) for (t in TextNorm.tokens(x.name)) if (ing.add(t)) { seen += t; terms.append(t).append(' ') }
             terms.append(SEP)
             for (x in r.steps) add(x.text)
             return Doc(Entry(r.id, r.title, r.category, r.tags, r.favorite, r.source, r.totalMinutes, r.image,
@@ -303,23 +319,30 @@ class SearchIndex private constructor(private val core: Core, val entries: List<
         return result.sortedWith(compareByDescending<Hit> { it.score }.thenBy { it.entry.normTitle }).take(limit)
     }
 
-    /** « Qu'est-ce que je peux faire avec… » : classe par nombre d'ingrédients présents. */
+    /**
+     * « Qu'est-ce que je peux faire avec… » : classe par nombre d'ingrédients présents. Seuls les
+     * ingrédients comptent (pas le titre ni la catégorie) ; un ingrédient de plusieurs mots (« pommes de
+     * terre ») demande tous ses mots ; pas de préfixe (« lait » ne trouve pas « laitue »), une faute de
+     * frappe seulement à partir de 5 lettres.
+     */
     fun withIngredients(list: List<String>, filter: RecipeFilter = RecipeFilter()): List<Hit> {
         val wanted = list.map { it.trim() }.filter { it.isNotEmpty() }
         if (wanted.isEmpty()) return emptyList()
         val counts = HashMap<Int, Int>()
         for (w in wanted) {
-            val docs = HashSet<Int>()
-            for (tok in TextNorm.tokens(w)) for ((term, q) in candidates(tok)) {
-                if (q < 0.5) continue
-                // un ingrédient est un mot entier : « lait » ne doit pas trouver « laitue » (audit de merme01) ;
-                // un pluriel ou une faute de frappe sur un mot long passent encore
-                if (q < 1.0 && term.startsWith(tok) && term.length - tok.length > 1) continue
-                if (q < 0.75 && tok.length < 5) continue
-                val p = postings[term] ?: continue
-                p.each { doc, weight -> if (weight >= W_INGREDIENT) docs += doc }
+            var docs: HashSet<Int>? = null
+            for (tok in TextNorm.tokens(w)) {
+                val found = HashSet<Int>()
+                for ((term, q) in candidates(tok)) {
+                    if (q < 1.0 && (tok.length < 5 || q < 0.45 || q > 0.55)) continue
+                    // un ingrédient est un mot entier : « lait » ne doit pas trouver « laitue » (audit de merme01) ;
+                    // un pluriel ou une faute de frappe sur un mot long passent encore
+                    if (q < 1.0 && term.startsWith(tok) && term.length - tok.length > 1) continue
+                    postings[term]?.eachIngredient { found += it }
+                }
+                docs = if (docs == null) found else docs.apply { retainAll(found) }
             }
-            for (d in docs) counts[d] = (counts[d] ?: 0) + 1
+            for (d in docs ?: continue) counts[d] = (counts[d] ?: 0) + 1
         }
         return counts.filter { accepts(entries[it.key], filter) }
             .map { Hit(entries[it.key], it.value.toDouble(), it.value) }
