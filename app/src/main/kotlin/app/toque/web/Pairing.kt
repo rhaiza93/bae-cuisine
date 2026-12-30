@@ -83,6 +83,9 @@ class Pairing(
     /** Prévenu (sur le fil appelant) quand le code, la fenêtre ou la liste des téléphones change. */
     @Volatile var onChanged: (() -> Unit)? = null
 
+    /** Prévenu (identifiant comme dans [devices]) quand un appareil est retiré ou expire : ses flux en direct se ferment. */
+    @Volatile var onRevoked: ((String) -> Unit)? = null
+
     init { load() }
 
     /** Code à afficher sur le robot, ou "" si l'appairage est fermé. */
@@ -182,7 +185,7 @@ class Pairing(
                 e
             }
         }
-        if (expired) changed()
+        if (expired) { revoked(h.take(12)); changed() }
         return e
     }
 
@@ -192,12 +195,19 @@ class Pairing(
      */
     fun deviceOf(header: String): String? = entryOf(header)?.let { displayName(it.name) }
 
-    @Synchronized
+    /** Identifiant (comme dans [devices]) de l'appareil qui envoie cet en-tête, null s'il ne l'est pas. */
+    fun deviceIdOf(header: String): String? = entryOf(header)?.hash?.take(12)
+
     fun devices(): List<Device> {
-        val now = clock()
-        val redate = credible(now) && entries.values.any { !credible(it.usedAt) || !credible(it.createdAt) }
-        if (entries.values.removeAll { expire(it, now) } || redate) save()
-        return entries.values.map { Device(it.hash.take(12), displayName(it.name), it.createdAt, it.usedAt) }
+        val gone = ArrayList<String>()
+        val list = synchronized(this) {
+            val now = clock()
+            val redate = credible(now) && entries.values.any { !credible(it.usedAt) || !credible(it.createdAt) }
+            if (entries.values.removeAll { e -> expire(e, now).also { if (it) gone += e.hash.take(12) } } || redate) save()
+            entries.values.map { Device(it.hash.take(12), displayName(it.name), it.createdAt, it.usedAt) }
+        }
+        for (id in gone) revoked(id)
+        return list
     }
 
     /**
@@ -217,12 +227,21 @@ class Pairing(
             val k = entries.keys.firstOrNull { it.startsWith(id) && id.length >= 12 } ?: return
             entries.remove(k)
             save()
-            true
+            k.take(12)
         }
-        if (removed) changed()
+        revoked(removed)
+        changed()
+    }
+
+    /** « Me déconnecter » : le téléphone retire son propre jeton. */
+    fun revokeToken(header: String): Boolean {
+        val id = deviceIdOf(header) ?: return false
+        revoke(id)
+        return true
     }
 
     private fun changed() { try { onChanged?.invoke() } catch (_: Throwable) {} }
+    private fun revoked(id: String) { try { onRevoked?.invoke(id) } catch (_: Throwable) {} }
 
     private fun load() {
         val f = file ?: return

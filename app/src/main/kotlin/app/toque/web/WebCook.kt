@@ -19,6 +19,10 @@ import app.toque.core.recipes.Recipe
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 /**
  * Cuisson pilotée par le téléphone, côté Android : le moteur [CookEngine] envoie ses programmes à
@@ -54,6 +58,7 @@ class WebCook(private val app: ToqueApp, publish: (String) -> Unit) {
         override fun saveUser(r: Recipe) = app.recipes.saveUser(r)
         override fun deleteUser(id: String) = app.recipes.deleteUser(id)
         override fun userIds(): List<String> = app.recipes.userIds()
+        override fun favoriteIds(): List<String> = app.recipes.favoriteIds()
     }
 
     val service = WebService(engine, recipes, UserStore(File(app.filesDir, "web-donnees.json"), asyncWrites = true),
@@ -193,7 +198,8 @@ class WebCook(private val app: ToqueApp, publish: (String) -> Unit) {
         val store = service.store
         val topic = store.ntfyTopic()
         if (!store.ntfyOn() || !Regex("^[\\w-]{8,64}$").matches(topic)) return
-        Thread {
+        // un seul fil pour toutes les alertes, 8 en attente au plus : un ntfy.sh injoignable n'accumule pas de fils
+        try { alerts.execute {
             try {
                 val c = URL("https://ntfy.sh/$topic").openConnection() as HttpURLConnection
                 c.requestMethod = "POST"
@@ -212,6 +218,10 @@ class WebCook(private val app: ToqueApp, publish: (String) -> Unit) {
             } catch (e: Throwable) {
                 app.log.write("alerte", "non envoyée : ${e.message}")
             }
-        }.apply { isDaemon = true }.start()
+        } } catch (_: RejectedExecutionException) { app.log.write("alerte", "non envoyée : trop d'alertes en attente") }
     }
+
+    private val alerts = ThreadPoolExecutor(1, 1, 30, TimeUnit.SECONDS, ArrayBlockingQueue(8)) { r ->
+        Thread(r, "bae-alertes").apply { isDaemon = true }
+    }.apply { allowCoreThreadTimeOut(true) }
 }

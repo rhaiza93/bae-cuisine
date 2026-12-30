@@ -108,10 +108,16 @@ object HttpParser {
         return Head(parts[0], path, query, headers, ip, version == "HTTP/1.0")
     }
 
-    /** Corps en mémoire, [maxBody] octets au plus (413 sinon), lu en [BODY_DEADLINE_NS] au total. */
-    fun readBody(head: Head, input: InputStream, maxBody: Int = MAX_BODY, bodyDeadlineNs: Long = BODY_DEADLINE_NS): Request {
+    /** Longueur annoncée au-delà de [maxBody] : 413, sans lire un octet du corps. */
+    fun checkLength(head: Head, maxBody: Int = MAX_BODY) {
         val len = head.headers["content-length"]?.toInt() ?: 0
-        if (len > maxBody) throw HttpError(413, "Requête trop grosse (100 Ko maximum).")
+        if (len > maxBody) throw HttpError(413, if (maxBody == MAX_BODY) "Requête trop grosse (100 Ko maximum)." else "Requête trop grosse.")
+    }
+
+    /** Corps en mémoire, [maxBody] octets au plus (413 sinon), lu en [bodyDeadlineNs] au total. */
+    fun readBody(head: Head, input: InputStream, maxBody: Int = MAX_BODY, bodyDeadlineNs: Long = BODY_DEADLINE_NS): Request {
+        checkLength(head, maxBody)
+        val len = head.headers["content-length"]?.toInt() ?: 0
         val body = ByteArray(len)
         var got = 0
         val bodyStart = System.nanoTime()

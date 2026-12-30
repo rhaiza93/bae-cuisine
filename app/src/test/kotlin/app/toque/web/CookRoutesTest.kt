@@ -57,6 +57,8 @@ class CookRoutesTest {
         override fun setFavorite(id: String, on: Boolean) { if (on) favs += id else favs -= id }
         override fun saveUser(r: Recipe) { recipes[r.id] = r }
         override fun deleteUser(id: String) { recipes -= id }
+        override fun userIds() = recipes.keys.filter { it.startsWith("user-") }
+        override fun favoriteIds() = favs.sorted()
     }
 
     private val service = WebService(engine, store, UserStore(File(dir, "web.json")), { snap }, { tares++ })
@@ -75,6 +77,7 @@ class CookRoutesTest {
         override fun notes() = service.store.notesJson()
         override fun history() = service.store.historyJson()
         override fun reminders() = service.store.remindersJson()
+        override fun export() = service.export(0L)
     }
     private val limiter = RateLimiter()
     private val pairing = Pairing(limiter)
@@ -671,5 +674,28 @@ class CookRoutesTest {
         assertTrue(engine.reviews.state.byRecipe.isEmpty())
         assertEquals(400, post("/api/reviews/forget", "{}", t).status)
         assertEquals(401, post("/api/reviews/forget", "{\"all\":true}").status)
+    }
+
+    /** Export des données : téléphone appairé seulement, un fichier à télécharger, rien de secret dedans. */
+    @Test fun exportGivesTheUsersOwnDataToAPairedPhoneOnly() {
+        assertEquals(401, get("/api/export").status)
+        val t = token()
+        recipes["user-tarte"] = Recipe(id = "user-tarte", title = "Ma tarte", steps = listOf(Step("Cuire.", StepMachine(StepProgram.MANUAL, 60, 1, 100))))
+        assertEquals(200, post("/api/favorite", "{\"id\":\"soupe\",\"on\":true}", t).status)
+        assertEquals(200, post("/api/notes", "{\"id\":\"soupe\",\"rating\":4,\"note\":\"Bon\"}", t).status)
+        assertEquals(200, post("/api/settings", "{\"settings\":{\"ntfy\":{\"on\":true,\"newTopic\":true}}}", t).status)
+        val topic = service.store.settingsJson(true)["settings"].obj()["ntfy"].obj()["topic"].toString()
+        assertTrue(topic.length > 6)
+        val r = get("/api/export", t)
+        assertEquals(200, r.status)
+        assertTrue(r.headers["Content-Disposition"]!!.matches(Regex("attachment; filename=\"bae-cuisine-donnees-\\d{4}-\\d{2}-\\d{2}\\.json\"")))
+        val body = String(r.body, Charsets.UTF_8)
+        val d = Json.parse(body).obj()
+        assertEquals(WebService.EXPORT_FORMAT, d["format"])
+        val mine = d["recipes"].obj()["recipes"] as List<*>
+        assertEquals(listOf("Ma tarte"), mine.map { it.obj()["title"] })
+        assertEquals(listOf("soupe"), (d["favorites"] as List<*>).map { it.obj()["id"] })
+        assertNotNull(d["notes"].obj()["soupe"])
+        assertFalse("le canal ntfy ne sort pas du robot", body.contains(topic))
     }
 }

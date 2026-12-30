@@ -16,9 +16,17 @@ object WebSecurity {
 
     /** Anti « DNS rebinding » : seul un accès par adresse IP, localhost ou nom .local est accepté (sinon 421). */
     fun hostAllowed(hostHeader: String): Boolean {
-        val host = hostHeader.trim().replace(PORT, "").removePrefix("[").removeSuffix("]")
-        return HOST_OK.matches(host)
+        val h = hostHeader.trim()
+        // IPv6 littérale, toujours entre crochets dans un Host : une adresse ne se « rebinde » pas
+        if (h.startsWith("[")) {
+            val end = h.indexOf(']')
+            if (end < 0) return false
+            val rest = h.substring(end + 1)
+            return (rest.isEmpty() || PORT.matches(rest)) && IPV6.matches(h.substring(1, end))
+        }
+        return HOST_OK.matches(h.replace(PORT, ""))
     }
+    private val IPV6 = Regex("""^[0-9a-f]{0,4}(:[0-9a-f]{0,4}){2,7}(%(25)?[0-9a-z._-]+)?$""", RegexOption.IGNORE_CASE)
 
     /** Requête « simple » cross-site (text/plain sans pré-vol CORS) refusée : JSON obligatoire pour un POST. */
     fun isJson(contentType: String): Boolean = Regex("""^application/json\b""", RegexOption.IGNORE_CASE).containsMatchIn(contentType)
@@ -58,7 +66,7 @@ object StaticPath {
     private val TYPES = mapOf(
         "html" to "text/html; charset=utf-8", "js" to "text/javascript; charset=utf-8", "css" to "text/css; charset=utf-8",
         "svg" to "image/svg+xml", "png" to "image/png", "webp" to "image/webp", "woff2" to "font/woff2", "webmanifest" to "application/manifest+json",
-        "json" to "application/json", "webp" to "image/webp", "jpg" to "image/jpeg", "jpeg" to "image/jpeg",
+        "json" to "application/json", "jpg" to "image/jpeg", "jpeg" to "image/jpeg",
         "ico" to "image/x-icon", "txt" to "text/plain; charset=utf-8",
     )
 

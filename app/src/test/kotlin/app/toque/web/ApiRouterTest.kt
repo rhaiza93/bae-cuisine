@@ -67,6 +67,83 @@ class ApiRouterTest {
     private fun json(r: Response) = Json.parse(String(r.body, Charsets.UTF_8)).obj()
     private fun pair(ip: String = "10.0.0.5"): String = json(req("POST", "/api/pair", "{\"code\":\"${pairing.open()}\",\"device\":\"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)\"}", ip = ip))["token"] as String
 
+    /** Un POST refusé pour son type (page piégée, text/plain) n'entame pas le quota de commandes du téléphone. */
+    @Test fun aNonJsonPostDoesNotSpendTheCommandQuota() {
+        val t = pair("10.0.0.7")
+        repeat(120) { assertEquals(415, req("POST", "/api/control", "{}", type = "text/plain", ip = "10.0.0.7").status) }
+        assertEquals(404, req("POST", "/api/sim", "{}", token = t, ip = "10.0.0.7").status)
+    }
+
+    /** Refus dès l'en-tête : une commande non appairée ; jamais l'appairage, l'envoi d'APK ni un téléphone appairé. */
+    @Test fun anUnpairedCommandIsRefusedBeforeItsBody() {
+        fun head(path: String, token: String? = null, method: String = "POST") = Head(method, path, emptyMap(),
+            HashMap<String, String>().apply { put("host", "192.168.1.20:8080"); if (token != null) put("authorization", "Bearer $token") },
+            "10.0.0.5", false)
+        assertEquals(401, router.refuseBeforeBody(head("/api/control"))?.status)
+        assertEquals(401, router.refuseBeforeBody(head("/api/cook", token = "faux"))?.status)
+        assertEquals(null, router.refuseBeforeBody(head("/api/pair")))
+        assertEquals(null, router.refuseBeforeBody(head(app.toque.core.update.ApkUpload.PATH)))
+        assertEquals(null, router.refuseBeforeBody(head("/api/state", method = "GET")))
+        assertEquals(null, router.refuseBeforeBody(head("/api/control", token = pair())))
+    }
+
+    private fun events(token: String?, ip: String): Socket {
+        val s = Socket()
+        val r = router.handle(Request("GET", "/api/events", if (token != null) mapOf("t" to token) else emptyMap(),
+            hashMapOf("host" to "192.168.1.20:8080"), ByteArray(0), ip), s)
+        assertTrue(r.sse)
+        return s
+    }
+
+    /** Retirer un appareil ferme son flux en direct (et la priorité d'appairé qu'il gardait). */
+    @Test fun revokingADeviceClosesItsLiveStream() {
+        val a = pair(ip = "10.0.0.5"); val b = pair(ip = "10.0.0.6")
+        val sa = events(a, "10.0.0.5"); val sb = events(b, "10.0.0.6"); val sc = events(null, "10.0.0.7")
+        assertEquals(3, hub.count())
+        // retiré depuis un autre téléphone
+        val idA = json(req("GET", "/api/devices", token = b))["devices"].let { (it as List<*>).map { d -> (d as Map<*, *>) } }.first { it["self"] == false }["id"] as String
+        assertEquals(200, req("POST", "/api/devices/revoke", "{\"id\":\"$idA\"}", token = b).status)
+        assertEquals(2, hub.count())
+        assertTrue("flux de l'appareil retiré fermé", sa.isClosed)
+        assertFalse(sb.isClosed); assertFalse(sc.isClosed)
+        // « me déconnecter »
+        assertEquals(200, req("POST", "/api/pair/forget", "{}", token = b).status)
+        assertTrue(sb.isClosed)
+        assertEquals(1, hub.count())
+        // retiré depuis l'écran du robot (Pairing.revoke direct)
+        val c = pair(ip = "10.0.0.8")
+        val s2 = events(c, "10.0.0.8")
+        pairing.revoke(pairing.devices().single().id)
+        assertTrue(s2.isClosed)
+        assertFalse(sc.isClosed)
+    }
+
+    /** Gestion des appareils depuis le téléphone : liste (dernière utilisation, « ce téléphone »), retrait, « me déconnecter ». */
+    @Test fun devicesCanBeListedRevokedAndLeft() {
+        assertEquals(401, req("GET", "/api/devices").status)
+        val a = pair("10.0.0.5")
+        val b = pair("10.0.0.6")
+        val list = json(req("GET", "/api/devices", token = a))["devices"] as List<*>
+        assertEquals(2, list.size)
+        val me = list.map { it.obj() }.single { it["self"] == true }
+        val other = list.map { it.obj() }.single { it["self"] == false }
+        assertTrue(me.containsKey("lastUsedAt") && me.containsKey("createdAt"))
+        assertEquals(400, req("POST", "/api/devices/revoke", "{\"id\":\"x\"}", token = a).status)
+        assertEquals(200, req("POST", "/api/devices/revoke", "{\"id\":\"${other["id"]}\"}", token = a).status)
+        assertEquals(401, req("GET", "/api/devices", token = b).status)
+        assertEquals(200, req("POST", "/api/pair/forget", "{}", token = a).status)
+        assertEquals(401, req("GET", "/api/devices", token = a).status)
+        assertTrue(backend.journal.lines.any { it.tag == "appairage" && it.msg.contains("retiré") })
+    }
+
+    /** Une rafale de codes faux depuis une adresse ne remplit pas le journal (une ligne par minute). */
+    @Test fun wrongCodesAreLoggedOncePerMinutePerAddress() {
+        pairing.open()
+        val before = backend.journal.lines.size
+        repeat(Pairing.FREE_FAILS) { req("POST", "/api/pair", "{\"code\":\"abcdef\"}", ip = "10.0.0.9") }
+        assertEquals(1, backend.journal.lines.size - before)
+    }
+
     @Test fun foreignHostRefused() {
         assertEquals(421, req("GET", "/api/info", host = "evil.example").status)
         assertEquals(421, req("GET", "/", host = "").status)
@@ -93,7 +170,10 @@ class ApiRouterTest {
         assertEquals(true, m["ready"]); assertEquals("ok", m["link"]); assertEquals(120L, (m["weightG"] as Number).toLong())
         assertEquals(200, req("GET", "/api/recipes/tarte%20%C3%A9").status)
         assertEquals(404, req("GET", "/api/recipes/inconnue").status)
-        assertEquals(200, req("GET", "/api/image/r1?s=l").status)
+        val img = req("GET", "/api/image/r1?s=l")
+        assertEquals(200, img.status)
+        // pas « immutable » sous une adresse fixe : une photo remplacée par une synchro revient en un jour
+        assertEquals("public, max-age=86400", img.headers["Cache-Control"])
         assertEquals(404, req("GET", "/api/image/r2").status)
         assertEquals(404, req("GET", "/api/sim").status)
         assertEquals(401, req("GET", "/api/notes").status)   // notes personnelles : téléphone appairé seulement
@@ -123,14 +203,11 @@ class ApiRouterTest {
         assertEquals(405, req("PUT", "/api/info").status)
     }
 
-    @Test fun commandsAre501OncePaired() {
+    /** Une commande que le robot ne traite pas répond 404, plus « pas encore sur le robot » (501) : elles y sont toutes. */
+    @Test fun unknownCommandsAre404OncePaired() {
         val t = pair()
-        for (p in listOf("/api/cook", "/api/control", "/api/manual", "/api/tare", "/api/favorite")) {
-            val r = req("POST", p, "{\"action\":\"stop\"}", token = t)
-            assertEquals(p, 501, r.status)
-            assertTrue((json(r)["error"] as String).contains("Pas encore sur le robot"))
-        }
-        assertEquals(404, req("POST", "/api/sim", "{\"action\":\"open\"}", token = t).status)
+        for (p in listOf("/api/cook", "/api/control", "/api/manual", "/api/tare", "/api/favorite", "/api/sim"))
+            assertEquals(p, 404, req("POST", p, "{\"action\":\"stop\"}", token = t).status)
     }
 
     @Test fun journalRoutes() {

@@ -162,6 +162,7 @@ class RobotBackend(private val app: ToqueApp, private val cook: WebCook) : WebBa
     override fun notes(): Map<String, Any?> = cook.service.store.notesJson()
     override fun history(): Map<String, Any?> = cook.service.store.historyJson()
     override fun reminders(): Map<String, Any?> = cook.service.store.remindersJson()
+    override fun export(): Map<String, Any?> = cook.service.export()
 
     private fun imageType(b: ByteArray): String = when {
         b.size > 12 && b[0] == 'R'.code.toByte() && b[8] == 'W'.code.toByte() && b[9] == 'E'.code.toByte() -> "image/webp"

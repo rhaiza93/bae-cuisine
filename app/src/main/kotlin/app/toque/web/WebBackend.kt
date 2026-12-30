@@ -26,6 +26,8 @@ interface WebBackend {
     /** Historique des cuissons et rappels programmés (téléphone appairé). */
     fun history(): Map<String, Any?> = mapOf("history" to emptyList<Any>())
     fun reminders(): Map<String, Any?> = mapOf("reminders" to emptyList<Any>())
+    /** Données de l'utilisateur à télécharger (`GET /api/export`) ; null : pas d'export sur ce serveur. */
+    fun export(): Map<String, Any?>? = null
     /** Nouveautés Lidl (lot R0) : { news: [{ id, seen }], days, max }, les plus récentes d'abord ; public, sans profil. */
     fun news(): Map<String, Any?> = mapOf("news" to emptyList<Any>(), "days" to 30, "max" to 12)
 

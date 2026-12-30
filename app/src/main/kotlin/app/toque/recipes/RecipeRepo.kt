@@ -572,6 +572,9 @@ class RecipeRepo(private val context: Context, private val prefs: Prefs = Prefs(
 
     fun isFavorite(id: String): Boolean = synchronized(favorites) { id in favorites }
 
+    /** Identifiants des recettes favorites (export des données du téléphone). */
+    fun favoriteIds(): List<String> = synchronized(favorites) { favorites.sorted() }
+
     fun setFavorite(id: String, favorite: Boolean) {
         favoritesRev++
         synchronized(favorites) { if (favorite) favorites += id else favorites -= id }

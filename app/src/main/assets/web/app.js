@@ -592,6 +592,7 @@
       fill(0);
     }
     const io = "IntersectionObserver" in window ? new IntersectionObserver((es) => {
+      if (!more.isConnected) { io.disconnect(); return; }   // page quittée : l'observateur ne garde pas l'ancienne liste
       if (es.some((e) => e.isIntersecting) && list.length > S.limit) { const from = S.limit; S.limit += 24; fill(from); }
     }, { rootMargin: "600px" }) : null;
     if (io) io.observe(more); else more.append(h("button", { class: "btn ghost", onclick: () => { const from = S.limit; S.limit += 24; fill(from); } }, T("Afficher plus")));
@@ -1338,6 +1339,8 @@
             h("button", { class: "btn danger", onclick: async () => { try { const res = await api.post("/api/reviews/forget", { all: true }); closeSheet(); toast(res.recipes ? T("Vérifications effacées ({0} recettes)", res.recipes) : T("Aucun réglage vérifié pour l'instant")); } catch (e) { closeSheet(); if (e.auth) pairSheet(); else toast(e.message); } } }, T("Revérifier")),
             h("button", { class: "btn ghost", onclick: closeSheet }, T("Annuler"))) }, svg(ICON.shield), h("span", { class: "tx" }, h("b", null, T("Revérifier les réglages importés")), h("span", null, T("redemander la vérification au lancement"))), svg(ICON.arrow)) : null,
           h("a", { class: "row", href: "https://github.com/rerem8433/adb_pilot", target: "_blank", rel: "noopener" }, svg(ICON.steps), h("span", { class: "tx" }, h("b", null, T("Gérer le robot depuis un PC")), h("span", null, T("ADB Pilot : installer, nettoyer, sauvegarder (Windows, Linux, macOS, Android)"))), svg(ICON.arrow)))),
+      devicesSection(),
+      exportSection(),
       updateSection(),
       h("section", { class: "set don" }, h("h2", null, T("Soutenir l'appli")),
         h("p", { class: "muted small" }, T("Bae best bae cuisine est gratuite, sans pub. Si elle te rend service, un petit don aide à la faire vivre.")),
@@ -1446,6 +1449,57 @@
     x.onerror = () => { done(); updateExplain(snap); };
     bar(0); updateShow("Envoi… 0 %", false);
     x.send(f);
+  }
+  // ------------------------------------------------------------------ APPAREILS APPAIRÉS
+  // liste (dernière utilisation), retrait d'un appareil, « me déconnecter » ; un jeton inutilisé expire tout seul
+  function devicesSection() {
+    if (!api.token) return null;
+    const box = h("div", { class: "rows" }, h("p", { class: "muted small" }, T("Chargement…")));
+    const day = (ms) => new Date(ms).toLocaleDateString(LOC(), { day: "numeric", month: "short", year: "numeric" });
+    const forget = (d) => openSheet(h("h2", null, d.self ? T("Me déconnecter") : T("Retirer")),
+      h("p", { class: "muted" }, d.self ? T("Déconnecter ce téléphone ? Il faudra l'appairer de nouveau avec le code du robot.") : T("Retirer cet appareil ? Il devra être appairé de nouveau avec le code du robot.")),
+      h("button", { class: "btn danger", onclick: async () => {
+        closeSheet();
+        try {
+          if (d.self) { await api.post("/api/pair/forget"); api.token = null; store.set("token", null); toast(T("Ce téléphone n'est plus appairé")); render(); }
+          else { await api.post("/api/devices/revoke", { id: d.id }); toast(T("Appareil retiré")); load(); }
+        } catch (e) { if (e.auth) render(); else toast(e.message); }
+      } }, d.self ? T("Me déconnecter") : T("Retirer")),
+      h("button", { class: "btn ghost", onclick: closeSheet }, T("Annuler")));
+    async function load() {
+      let r = null;
+      try { r = await api.get("/api/devices"); } catch (e) { if (e.auth) return render(); fillEl(box, h("p", { class: "muted small" }, e.message)); return; }
+      fillEl(box, (r.devices || []).map((d) => h("div", { class: "row" },
+        h("span", { class: "tx" }, h("b", null, d.self ? T("{0} (ce téléphone)", d.name) : d.name),
+          h("span", null, T("appairé le {0} · utilisé le {1}", day(d.createdAt), day(d.lastUsedAt)))),
+        h("button", { class: "btn ghost small", onclick: () => forget(d) }, d.self ? T("Me déconnecter") : T("Retirer")))),
+        h("p", { class: "muted small" }, T("Un appareil inutilisé pendant {0} jours est retiré tout seul.", r.expireDays || 180)));
+    }
+    setTimeout(load, 0);
+    return h("section", { class: "set" }, h("h2", null, T("Appareils appairés")), box);
+  }
+
+  // Lecture seule : rien n'est importé. Le canal des alertes n'est pas exporté (le robot le retire).
+  function exportSection() {
+    if (!api.token) return null;
+    async function exportData(e) {
+      const b = e.currentTarget; b.disabled = true;
+      try {
+        const res = await fetch("/api/export", { headers: { Authorization: "Bearer " + api.token }, cache: "no-store" });
+        if (res.status === 401) { api.token = null; store.set("token", null); render(); return; }
+        if (!res.ok) throw new Error(T("Export impossible ({0})", res.status));
+        const name = (/filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") || "") || [])[1] || "bae-cuisine-donnees.json";
+        const url = URL.createObjectURL(await res.blob());
+        const a = h("a", { href: url, download: name });
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        toast(T("Données exportées : {0}", name));
+      } catch (err) { toast(err.message); }
+      finally { b.disabled = false; }
+    }
+    return h("section", { class: "set" }, h("h2", null, T("Mes données")),
+      h("p", { class: "muted small" }, T("Tes recettes créées, favoris, notes, semaine, rappels, historique et réglages, dans un fichier à garder. Rien n'est modifié sur le robot.")),
+      h("button", { class: "btn ghost", onclick: exportData }, T("Exporter mes données (.json)")));
   }
   function updateSection() {
     const title = h("h2", null, "Mise à jour");
@@ -2819,7 +2873,8 @@
   function connectLive() {
     if (!("EventSource" in window)) return startPolling();
     clearTimeout(live.retry); live.retry = null;
-    const es = new EventSource(api.base + "/api/events"); live.es = es;
+    // jeton en paramètre : EventSource n'envoie pas d'en-tête ; un flux appairé n'est jamais chassé par un inconnu
+    const es = new EventSource(api.base + "/api/events" + (api.token ? "?t=" + encodeURIComponent(api.token) : "")); live.es = es;
     es.onopen = () => { live.connected = true; live.delay = 2000; stopPolling(); };
     es.onmessage = (e) => { try { onState(JSON.parse(e.data)); } catch (_) {} };
     es.onerror = () => {

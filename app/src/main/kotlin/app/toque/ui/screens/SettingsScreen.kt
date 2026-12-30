@@ -33,6 +33,7 @@ import app.toque.ui.MainActivity
 import app.toque.ui.Screen
 import app.toque.ui.Ui
 import app.toque.web.WebControl
+import app.toque.core.update.AdbWifi
 import app.toque.core.update.Release
 import app.toque.machine.MachineClient
 import app.toque.update.Updater
@@ -53,14 +54,16 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
     private lateinit var webCode: TextView
     private lateinit var webPair: LinearLayout
     private lateinit var webDevices: LinearLayout
+    /** Nombre de codes faux déjà rendu dans [renderWeb] : le décompte de l'appairage relance le rendu quand il change. */
+    private var shownSuspects = -1
     // compte à rebours du code : seul le texte change ; boutons et liste ne sont reconstruits que sur un vrai changement
-    private val webTick = object : Runnable {
-        override fun run() {
-            if (!::webCode.isInitialized) return
-            if (WebControl.code.isEmpty()) { renderWeb(); return }
-            showCode()
-            webCode.postDelayed(this, 1000)
-        }
+    // (boucle de l'écran, startTicking, plus un postDelayed qui se reposte)
+    private fun webTick() {
+        if (!::webCode.isInitialized) return
+        if (WebControl.code.isEmpty()) { stopTicking(); renderWeb(); return }
+        // un code faux de plus pendant que la fenêtre est ouverte : l'avertissement se met à jour tout de suite
+        if (WebControl.suspectAttempts != shownSuspects) { renderWeb(); return }
+        showCode()
     }
 
     private fun showCode() {
@@ -179,7 +182,10 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         boot.addView(toggle(tr("Ouvrir Bae au démarrage du robot"), a.prefs.bootLaunch) { a.prefs.bootLaunch = it })
         note(boot, tr("Non : l'écran d'origine (ou un autre lanceur) s'ouvre au démarrage ; Bae reste joignable depuis le téléphone."))
         val adbText = Ui.text(c, "", 15f, Ui.TEXT3).apply { setLineSpacing(0f, 1.1f) }
-        boot.addView(toggle(tr("ADB par le Wi-Fi (port 5555)"), adbWifiOn()) { on -> setAdbWifi(on, adbText) }, Ui.lp(t = 22))
+        lateinit var adbRow: LinearLayout
+        // l'interrupteur montre l'état relu du port, pas le geste : un refus (ro.adb.secure, root) le remet à « Non »
+        adbRow = toggle(tr("ADB par le Wi-Fi (port 5555)"), adbWifiOn()) { on -> setAdbWifi(on, adbText) { shown(adbRow, it) } }
+        boot.addView(adbRow, Ui.lp(t = 22))
         boot.addView(adbText, Ui.lp(t = 6))
         if (adbWifiOn()) adbText.text = adbMessage(true)
 
@@ -421,7 +427,7 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         note(s, tr("Accueil, Retour et Récents viennent de la barre de navigation flottante installée sur le robot (nu.nav.bar) : ce robot n'a aucun bouton."))
         // Le propriétaire doit savoir ce que ce réglage allume d'autre, sur l'écran où il appuie,
         // pas seulement dans la documentation.
-        note(s, tr("À savoir : tant que Bae Cuisine est l'écran d'accueil, le robot rouvre l'accès ADB par Wi-Fi (port 5555) à chaque démarrage — c'est le chemin de secours depuis un PC. Le filet reste en place même après s'être déclenché ; « Démarrer sur l'appli de cuisson d'origine » le retire."))
+        note(s, tr("À savoir : tant que Bae Cuisine est l'écran d'accueil, le robot rouvre l'accès ADB par Wi-Fi (port 5555) à chaque démarrage, si ADB y exige une clé autorisée (ro.adb.secure = 1) — c'est le chemin de secours depuis un PC. Le filet reste en place même après s'être déclenché ; « Démarrer sur l'appli de cuisson d'origine » le retire."))
         renderStartup()
         refreshHome()
     }
@@ -700,12 +706,27 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         else tr("Coupé : il faut un câble USB pour ADB.")
     }
 
-    private fun setAdbWifi(on: Boolean, out: TextView) {
+    /** `ro.adb.secure`, lisible sans root ; null si la lecture échoue. */
+    private fun adbSecure(): String? = try {
+        Runtime.getRuntime().exec(arrayOf("getprop", "ro.adb.secure")).inputStream.bufferedReader().readText().trim()
+    } catch (_: Throwable) { null }
+
+    /** [actual] reçoit l'état du port relu après coup, pour remettre l'interrupteur d'accord avec lui. */
+    private fun setAdbWifi(on: Boolean, out: TextView, actual: (Boolean) -> Unit) {
         val port = if (on) "5555" else "-1"
         Thread {
+            // adbd sans clé exigée : ouvrir le port ouvrirait un shell à tout le Wi-Fi (cf. AdbWifi). On refuse
+            // et on le dit ; couper reste toujours possible.
+            if (on && !AdbWifi.mayEnable(adbSecure())) {
+                a.app.log.write("réglages", "ADB par le Wi-Fi refusé : ro.adb.secure ne vaut pas 1")
+                val now = adbWifiOn()
+                out.post { out.text = tr("Refusé : sur ce robot, ADB accepte n'importe quel PC sans clé autorisée (ro.adb.secure ≠ 1). Ouvrir le port 5555 l'ouvrirait à tout le Wi-Fi. Utilise le câble USB."); actual(now) }
+                return@Thread
+            }
             val r = RootShell.run("setprop persist.adb.tcp.port $port; setprop service.adb.tcp.port $port; stop adbd; start adbd")
             a.app.log.write("réglages", if (on) "ADB par le Wi-Fi activé" else "ADB par le Wi-Fi coupé")
-            out.post { out.text = if (r.ok) adbMessage(on) else tr("Accès root refusé (Magisk installé et autorisé ?)") }
+            val now = adbWifiOn()
+            out.post { out.text = if (r.ok) adbMessage(now) else tr("Accès root refusé (Magisk installé et autorisé ?)"); actual(now) }
         }.start()
     }
 
@@ -720,10 +741,15 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
             sw.background = if (state) Ui.round(Ui.ACCENT, 24f) else Ui.round(Ui.SURFACE3, 24f)
         }
         paint()
+        row.tag = { v: Boolean -> state = v; paint() }
         sw.setOnClickListener { state = !state; paint(); onChange(state) }
         row.addView(sw, LinearLayout.LayoutParams(Ui.u(84), Ui.u(46)))
         return row
     }
+
+    /** Remet un interrupteur de [toggle] sur l'état réel, sans rappeler son action. */
+    @Suppress("UNCHECKED_CAST")
+    private fun shown(toggleRow: LinearLayout, on: Boolean) = (toggleRow.tag as? (Boolean) -> Unit)?.invoke(on)
 
     private fun link(label: String, onClick: () -> Unit): LinearLayout {
         val row = Ui.horizontal(c)
@@ -1050,13 +1076,24 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
                 else Ui.button(c, tr("Appairer un téléphone"), Ui.Style.PRIMARY, Icon.Kind.PHONE, height = 58) { WebControl.openPairing() }, Ui.lp(Ui.WRAP, Ui.WRAP))
         }
         webDevices.removeAllViews()
+        // Codes faux reçus pendant l'appairage : quelques fautes de frappe sont normales, une série ne l'est pas,
+        // quelqu'un sur le Wi-Fi essaie des codes. Le robot le dit, la personne décide.
+        val suspects = if (serverOn) WebControl.suspectAttempts else 0
+        shownSuspects = suspects
+        if (suspects >= SUSPECT_WARN) webDevices.addView(Ui.text(c,
+            tr("%d codes faux reçus pendant l'appairage. Si ce n'était pas toi, quelqu'un sur ce Wi-Fi essaie d'appairer un appareil : ferme l'appairage et vérifie la liste ci-dessous.", suspects),
+            16f, Ui.WARN, Ui.MEDIUM), Ui.lp(b = 12))
         val devices = if (serverOn) WebControl.devices() else emptyList()
         if (devices.isNotEmpty()) {
             webDevices.addView(Ui.text(c, tr("Téléphones appairés"), 17f, Ui.TEXT2, Ui.MEDIUM))
             val fmt = java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.getDefault())
+            val used = java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.getDefault())
             for (d in devices.reversed()) {
                 val row = Ui.horizontal(c, Gravity.CENTER_VERTICAL)
-                row.addView(Ui.text(c, d.name + "  ·  " + tr("depuis le %s", fmt.format(java.util.Date(d.createdAt))), 16f, Ui.TEXT2),
+                // dernier usage : un appareil qu'on ne reconnaît pas, ou qui sert encore alors qu'on le croyait perdu,
+                // se voit ici (le jeton expire de lui-même après une longue inactivité, cf. Pairing)
+                row.addView(Ui.text(c, d.name + "  ·  " + tr("depuis le %s", fmt.format(java.util.Date(d.createdAt))) +
+                    "  ·  " + tr("dernier usage %s", used.format(java.util.Date(d.lastUsedAt))), 16f, Ui.TEXT2),
                     LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
                 row.addView(Ui.button(c, tr("Retirer"), Ui.Style.SECONDARY, height = 48, textSize = 16f) {
                     a.confirm(tr("Retirer ce téléphone ?"), tr("%s ne pourra plus piloter le robot. Pour le remettre, il faudra l'appairer à nouveau.", d.name), tr("Retirer"), danger = true) {
@@ -1066,15 +1103,14 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
                 webDevices.addView(row, Ui.lp(t = 8))
             }
         }
-        webCode.removeCallbacks(webTick)
-        if (showCode) webCode.postDelayed(webTick, 1000)
+        if (showCode) startTicking(1000) { webTick() } else stopTicking()
     }
 
     override fun onHide() {
         WebControl.onChange = null
         // l'appairage ne reste ouvert que tant que l'écran est affiché sur le robot
         WebControl.closePairing()
-        if (::webCode.isInitialized) webCode.removeCallbacks(webTick)
+        stopTicking()
     }
 
     override fun onShow() {
@@ -1088,5 +1124,10 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
     override fun onSnapshot(s: Snapshot) {
         bowlText.text = if (s.hasSample) tr("Capteur du bol en ce moment : %s. Vérifiez qu'il change quand vous retirez le bol avant d'activer cette option.",
             if (s.bowlDetected) tr("bol détecté") else tr("bol NON détecté")) else tr("Base non connectée")
+    }
+
+    private companion object {
+        /** À partir de combien de codes faux le robot avertit : au-delà de quelques fautes de frappe. */
+        const val SUSPECT_WARN = 5
     }
 }

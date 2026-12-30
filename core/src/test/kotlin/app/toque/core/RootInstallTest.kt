@@ -1,5 +1,6 @@
 package app.toque.core
 
+import app.toque.core.update.AdbWifi
 import app.toque.core.update.RootInstall
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -9,6 +10,15 @@ import org.junit.Test
 /** Commandes root de l'installation silencieuse : dossier neuf, jamais de chemin fixe dans /data/local/tmp. */
 class RootInstallTest {
     private val dir = RootInstall.dir("0123456789abcdef")
+
+    /** ADB par le Wi-Fi : seulement si adbd exige une clé autorisée (`ro.adb.secure` = 1), comme les scripts. */
+    @Test fun adbWifiSeulementAvecUnAdbdQuiExigeUneCle() {
+        assertTrue(AdbWifi.mayEnable("1"))
+        assertTrue(AdbWifi.mayEnable("1\n"))
+        assertFalse(AdbWifi.mayEnable("0"))
+        assertFalse(AdbWifi.mayEnable(""))
+        assertFalse(AdbWifi.mayEnable(null))
+    }
 
     @Test fun dossierAuNomAleatoire() {
         assertEquals("/data/local/tmp/bae-maj-0123456789abcdef", dir)

@@ -39,6 +39,8 @@ interface RecipeStore {
     fun deleteUser(id: String)
     /** Identifiants des recettes créées (plafond : 150). */
     fun userIds(): List<String> = emptyList()
+    /** Identifiants des recettes favorites. */
+    fun favoriteIds(): List<String> = emptyList()
 }
 
 /**
@@ -123,6 +125,33 @@ class WebService(
             else { recipes.deleteUser(id); store.bump(); ok() }
         }
         else -> null
+    }
+
+    // ------------------------------------------------------------------ export
+
+    /**
+     * **Export des données de l'utilisateur** (`GET /api/export`, téléphone appairé) : ce qu'il a lui-même
+     * créé ou réglé sur ce robot, en un fichier qu'il garde. Lecture seule, rien n'est importé.
+     *
+     * Les recettes créées sont au format des fichiers de recettes (`RecipeCodec.FORMAT`), réutilisable tel
+     * quel. Le canal des alertes ntfy n'est **pas** exporté : qui le connaît lit les alertes du robot, et un
+     * fichier d'export se copie et se partage.
+     */
+    fun export(now: Long = System.currentTimeMillis()): Map<String, Any?> {
+        val mine = recipes.userIds().mapNotNull { recipes.get(it) }
+        val settings = LinkedHashMap(store.settingsJson(true)["settings"].obj())
+        (settings["ntfy"] as? Map<*, *>)?.let { settings["ntfy"] = linkedMapOf("on" to it["on"], "topic" to "") }
+        return linkedMapOf(
+            "format" to EXPORT_FORMAT,
+            "exportedAt" to now,
+            "recipes" to linkedMapOf("format" to app.toque.core.recipes.RecipeCodec.FORMAT, "recipes" to mine.map { app.toque.core.recipes.RecipeCodec.toMap(it) }),
+            "favorites" to recipes.favoriteIds().map { id -> linkedMapOf("id" to id, "title" to (recipes.get(id)?.title ?: "")) },
+            "notes" to store.notesJson()["notes"],
+            "week" to store.weekJson()["week"],
+            "reminders" to store.remindersJson()["reminders"],
+            "history" to store.historyJson()["history"],
+            "settings" to settings,
+        )
     }
 
     // ------------------------------------------------------------------ cuisson
@@ -395,6 +424,9 @@ class WebService(
     }
 
     companion object {
+        /** Marque du fichier d'export des données (`GET /api/export`). */
+        const val EXPORT_FORMAT = "bae-cuisine-donnees-1"
+
         /**
          * Un réglage chauffe : une température, ou un programme qui chauffe par lui-même (Vapeur : niveau 17,
          * Rissoler : niveau 19, cf. `Programs` dans Safety.kt) alors que son `tempC` vaut 0. À rapprocher de
