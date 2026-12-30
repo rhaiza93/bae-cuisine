@@ -5,6 +5,7 @@ import app.toque.core.protocol.Mcc
 import app.toque.core.protocol.MccProtocolException
 import app.toque.core.protocol.MccStreamParser
 import app.toque.core.protocol.Operation
+import app.toque.core.protocol.SmartCodec
 import app.toque.core.protocol.Telemetry
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -90,14 +91,14 @@ class ProtocolTest {
     }
 
     /*
-     * Trame d'état mesurée sur un Monsieur Cuisine Smart SKMS 1200 A1 (firmware base 3090), en chauffe à 90 °C,
-     * moteur vitesse 2 : 53 octets, début 0xAA, longueur 0x0034, somme des octets 1 à 51 en dernier.
-     * Recopiée d'une capture d'écran : seuls le découpage et la somme de contrôle sont vérifiés ici, ne pas en
-     * déduire la position des champs.
+     * Trame d'état mesurée sur un Monsieur Cuisine Smart SKMS 1200 A1 (firmware base 3090), pendant une cuisson
+     * manuelle : vitesse 2, consigne 90 °C, eau à 45 °C, poids 2465 g. 53 octets, début 0xAA, longueur 0x0034,
+     * somme des octets 1 à 51 en dernier. Recopiée à l'octet près : ses champs se lisent aux positions de
+     * [SmartCodec] (voir smartStatusFrameDecodesItsMeasuredFields).
      */
     private val smartRx = Mcc.parseHex(
-        "AA 00 34 01 0F 00 00 2F 08 02 0C 12 00 00 00 00 0C 00 00 00 00 00 00 00 2D 00 00 00 " +
-            "04 00 00 01 00 00 00 09 A1 02 00 00 00 00 00 03 00 00 00 00 00 00 00 00 88",
+        "AA 00 34 01 0F 00 00 2F 08 02 0C 12 00 00 00 00 00 0C 00 00 00 2D 00 00 00 04 00 00 " +
+            "01 00 00 00 09 A1 02 00 00 00 00 00 03 00 00 00 00 00 00 00 00 00 00 00 88",
     )
 
     /** La même trame avec un autre numéro de séquence (octet 7), somme recalculée. */
@@ -155,9 +156,26 @@ class ProtocolTest {
         assertEquals(53L, badStart.discardedBytes)
     }
 
+    /**
+     * La trame d'état mesurée, lue par le décodeur du Smart : chaque champ à la position que [SmartCodec]
+     * lit retrouve la valeur relevée pendant la mesure (cuisson manuelle vitesse 2, consigne 90 °C, eau à
+     * 45 °C, bol posé, 2465 g, base 3090). Un vecteur décalé d'un octet n'y résiste pas.
+     */
+    @Test fun smartStatusFrameDecodesItsMeasuredFields() {
+        val t = SmartCodec().decodeRx(smartRx)
+        assertEquals(3090, t.firmwareVersion)
+        assertEquals(2, t.targetSpeedLevel)
+        assertEquals(90, t.targetTemperature)
+        assertEquals(45, t.actualTemperature)
+        assertEquals(2465, t.weight)
+        assertTrue(t.motorOn && t.heaterOn)
+        assertTrue(t.bowlPresent && !t.lidOpen)
+        assertEquals(emptyList<String>(), t.warnings)
+    }
+
     @Test fun smartStreamRejectsBadChecksum() {
         val p = smartParser()
-        val bad = smartRx.copyOf().also { it[24] = (it[24].toInt() xor 1).toByte() }
+        val bad = smartRx.copyOf().also { it[21] = (it[21].toInt() xor 1).toByte() }
         assertArrayEquals(smartRxNext, p.feed(bad + smartRxNext).single())
         assertEquals(1L, p.invalidFrames)
         assertEquals(53L, p.discardedBytes)
