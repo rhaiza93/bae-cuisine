@@ -2,10 +2,12 @@ package app.toque
 
 import android.content.Context
 import android.content.SharedPreferences
+import app.toque.core.machine.BoardModel
 import app.toque.core.machine.NO_EMPTY_BOWL_REF
 import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
 import app.toque.core.i18n.trKey
+import app.toque.machine.HardwareProbe
 import java.io.File
 import java.io.FileOutputStream
 
@@ -71,8 +73,9 @@ class Prefs(context: Context) {
             p.edit().putString("serialDevice", v).commit()
         }
 
+    /** Appli d'origine du robot : celle du modèle détecté tant qu'aucune n'a été enregistrée. */
     var vendorPackage: String
-        get() = p.getString("vendorPackage", "de.silpion.mc2") ?: "de.silpion.mc2"
+        get() = p.getString("vendorPackage", null) ?: defaultVendorPackage(HardwareProbe.model)
         set(v) {
             p.edit().putString("vendorPackage", v).commit()
         }
@@ -372,4 +375,12 @@ class Prefs(context: Context) {
         set(v) {
             p.edit().putInt("guidedStep", v).commit()
         }
+
+    companion object {
+        /**
+         * Appli d'origine du modèle détecté. Robot non reconnu : celle du Connect, sans effet ailleurs (le
+         * port série, lui, reste fermé). Sur un Smart, celle du Connect faisait viser un paquet absent.
+         */
+        fun defaultVendorPackage(model: BoardModel?): String = (model ?: BoardModel.CONNECT).stockPackage
+    }
 }

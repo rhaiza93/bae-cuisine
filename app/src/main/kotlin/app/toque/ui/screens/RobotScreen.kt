@@ -7,6 +7,7 @@ import android.widget.TextView
 import app.toque.core.i18n.tr
 import app.toque.core.i18n.trKey
 import app.toque.core.machine.Accessory
+import app.toque.core.machine.BoardOffer
 import app.toque.core.machine.JobSpec
 import app.toque.core.machine.Programs
 import app.toque.core.machine.Snapshot
@@ -73,27 +74,29 @@ class RobotScreen(a: MainActivity) : Screen(a) {
         top.addView(m, LinearLayout.LayoutParams(0, Ui.u(72), 1f))
         root.addView(top, Ui.lp(Ui.MATCH, Ui.WRAP))
 
-        // ---- fonctions
-        val fns = listOf<Pair<Triple<String, String, String>, () -> Unit>>(
-            Triple("chop", tr("Manuel"), tr("Tu règles tout")) to { a.push(ManualScreen(a)) },
-            Triple("turbo", tr("Turbo"), tr("Par à-coups")) to { turbo() },
-            Triple("knead", tr("Pétrir"), tr("Pâtes et pains")) to { program(KNEAD) },
-            Triple("saute", tr("Rissoler"), tr("Dorer à 130 °C")) to { program(TOAST) },
-            Triple("steam", tr("Vapeur"), tr("Cuve vapeur")) to { program(STEAM) },
-            Triple("wash", tr("Nettoyer"), tr("Pas à pas")) to { clean() },
-        )
-        for (r in 0..1) {
+        // ---- fonctions : seules celles que la base de ce robot exécuterait (jamais un nom de modèle)
+        val fns = listOf<Triple<Triple<String, String, String>, () -> Boolean, () -> Unit>>(
+            Triple(Triple("chop", tr("Manuel"), tr("Tu règles tout")), { offered(Programs.manual(2, 0, Direction.CLOCKWISE, 60_000L)) }, { a.push(ManualScreen(a)) }),
+            Triple(Triple("turbo", tr("Turbo"), tr("Par à-coups")), { BoardOffer.offersTurbo(a.codec) }, { turbo() }),
+            Triple(Triple("knead", tr("Pétrir"), tr("Pâtes et pains")), { offered(KNEAD.make(KNEAD.seconds * 1000L)) }, { program(KNEAD) }),
+            Triple(Triple("saute", tr("Rissoler"), tr("Dorer à 130 °C")), { offered(TOAST.make(TOAST.seconds * 1000L)) }, { program(TOAST) }),
+            Triple(Triple("steam", tr("Vapeur"), tr("Cuve vapeur")), { offered(STEAM.make(STEAM.seconds * 1000L)) }, { program(STEAM) }),
+            Triple(Triple("wash", tr("Nettoyer"), tr("Pas à pas")), { offered(m(60, 3, 50).toJob("")!!) }, { clean() }),
+        ).filter { it.second() }.map { it.first to it.third }
+        // Grille de trois par ligne, quel qu'en soit le nombre : une fonction masquée ne laisse pas de trou.
+        for (row in fns.chunked(3)) {
             val line = Ui.horizontal(c, Gravity.TOP)
-            for (k in 0..2) {
-                val (d, act) = fns[r * 3 + k]
-                line.addView(tile(d.first, d.second, d.third, act), LinearLayout.LayoutParams(0, Ui.MATCH, 1f).apply { if (k < 2) rightMargin = Ui.u(14) })
+            for (k in 0 until 3) {
+                val item = row.getOrNull(k)
+                val v = if (item == null) View(c) else tile(item.first.first, item.first.second, item.first.third, item.second)
+                line.addView(v, LinearLayout.LayoutParams(0, Ui.MATCH, 1f).apply { if (k < 2) rightMargin = Ui.u(14) })
             }
             root.addView(line, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f).apply { topMargin = Ui.u(14) })
         }
 
         // ---- raccourcis par geste
         val gest = Ui.horizontal(c)
-        for (g in GESTURES) {
+        for (g in GESTURES.filter { g -> g.list.any { offeredStep(it.second) } }) {
             val b = Ui.vertical(c, Gravity.CENTER)
             val label = tr(g.name)
             b.addView(Icon(c, g.icon, Ui.TEXT2), LinearLayout.LayoutParams(Ui.u(28), Ui.u(28)))
@@ -140,6 +143,17 @@ class RobotScreen(a: MainActivity) : Screen(a) {
         else -> null
     }
 
+
+    /**
+     * La base de ce robot exécuterait-elle ce programme. Seul son avis masque : un refus qui tient à
+     * l'état du moment (bol chaud, couvercle) reste un refus motivé à l'appui.
+     */
+    private fun offered(spec: JobSpec) = BoardOffer.offers(spec, a.codec)
+
+    /** Même question pour un réglage de raccourci (le Turbo n'a pas de programme). */
+    private fun offeredStep(m: StepMachine): Boolean =
+        if (m.program == StepProgram.TURBO) BoardOffer.offersTurbo(a.codec)
+        else m.toJob("")?.let { offered(it) } ?: false
 
     /** Une mesure : libellé, grande valeur. */
     private fun measure(label: String): LinearLayout {
@@ -234,7 +248,7 @@ class RobotScreen(a: MainActivity) : Screen(a) {
         card.setPadding(Ui.u(26), Ui.u(20), Ui.u(26), Ui.u(20))
         card.addView(Parts.title(c, tr(g.name), 30f))
         val items = ArrayList<Pair<String, () -> Unit>>()
-        if (g.id == "heat") items += Pair(tr("Garder au chaud (60 °C)")) { program(WARM) }
+        if (g.id == "heat" && offered(WARM.make(WARM.seconds * 1000L))) items += Pair(tr("Garder au chaud (60 °C)")) { program(WARM) }
         if (g.id == "clean") {
             items += Pair(tr("Nettoyage pas à pas")) { clean() }
             items += Pair(tr("Historique des cuissons")) { a.closeOverlay(); a.push(ActivityScreen(a)) }
@@ -245,7 +259,8 @@ class RobotScreen(a: MainActivity) : Screen(a) {
             if (!a.codec.temperatureReliable && a.snapshot.contentMayBeHot)
                 items += Pair(tr("Le bol n'est pas chaud")) { declareNotHot() }
         }
-        for ((rawLabel, m) in g.list) {
+        // Un raccourci que la base de ce robot refuserait n'est pas proposé.
+        for ((rawLabel, m) in g.list.filter { offeredStep(it.second) }) {
             val label = tr(rawLabel)
             items += Pair(label) {
                 a.closeOverlay()

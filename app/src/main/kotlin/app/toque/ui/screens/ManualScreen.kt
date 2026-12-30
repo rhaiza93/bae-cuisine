@@ -4,17 +4,18 @@ import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import app.toque.core.machine.BoardOffer
 import app.toque.core.i18n.tr
 import app.toque.core.i18n.trKey
 import app.toque.core.machine.Accessory
 import app.toque.core.machine.JobKind
+import app.toque.core.machine.JobSpec
 import app.toque.core.machine.JobState
 import app.toque.core.machine.Limits
 import app.toque.core.machine.Programs
 import app.toque.core.machine.SafetyPolicy
 import app.toque.core.machine.Snapshot
 import app.toque.core.protocol.Direction
-import app.toque.core.protocol.Mcc
 import app.toque.ui.HoldButton
 import app.toque.ui.Icon
 import app.toque.ui.MainActivity
@@ -34,7 +35,13 @@ class ManualScreen(a: MainActivity, preset: app.toque.core.recipes.StepMachine? 
     override val wide = true
 
     private var seconds = preset?.seconds?.takeIf { it > 0 } ?: 60
-    private var tempLevel = preset?.temperatureLevel ?: 0
+    /**
+     * Consigne **en degrés de la table de la base**, et non en cran de l'application : la table du fil
+     * du Smart compte un degré de plus (40 °C), que `Setting.temperatureLevel` ne sait pas désigner.
+     * [spec] retraduit par `BoardOffer.withTemperature`. Un réglage de recette est ramené au degré de
+     * la base le plus proche sans dépasser (42 °C : 40 °C sur un Smart, 37 °C sur un Connect).
+     */
+    private var tempC = preset?.tempC?.let { BoardOffer.boardDegreeAtMost(it, a.codec) } ?: 0
     private var speed = preset?.speed?.coerceIn(1, 10) ?: 2
     private var reverse = preset?.reverse ?: false
     private var accessory = preset?.accessory ?: Accessory.BLADE
@@ -84,6 +91,8 @@ class ManualScreen(a: MainActivity, preset: app.toque.core.recipes.StepMachine? 
         turbo = HoldButton(c, tr("Turbo"), onDown = {
             a.turboPress(accessory)
         }, onUp = { a.machine.turboUp() })
+        // Turbo masqué si la base de ce robot ne l'exécute pas (jamais un nom de modèle).
+        turbo.visibility = if (BoardOffer.offersTurbo(a.codec)) View.VISIBLE else View.GONE
         options.addView(turbo, Ui.lp(Ui.WRAP, Ui.u(64)))
         left.addView(options, Ui.lp(Ui.MATCH, Ui.WRAP, t = 20))
         root.addView(left, LinearLayout.LayoutParams(0, Ui.MATCH, 1f).apply { rightMargin = Ui.u(24) })
@@ -102,7 +111,8 @@ class ManualScreen(a: MainActivity, preset: app.toque.core.recipes.StepMachine? 
         return root
     }
 
-    private val tempSteps: IntArray get() = intArrayOf(0) + (1..19).toList().toIntArray()
+    /** Les degrés que **la base** sait tenir, 0 (sans chauffe) compris : c'est ce qui offre les 40 °C du Smart. */
+    private val tempSteps: List<Int> get() = a.codec.boardTemperaturesC
 
     private fun nextSeconds(s: Int, dir: Int): Int {
         val step = when {
@@ -119,20 +129,20 @@ class ManualScreen(a: MainActivity, preset: app.toque.core.recipes.StepMachine? 
         when (card) {
             0 -> seconds = nextSeconds(seconds, dir)
             1 -> {
-                val i = tempSteps.indexOf(tempLevel).coerceAtLeast(0)
-                tempLevel = tempSteps[(i + dir).coerceIn(0, tempSteps.size - 1)]
-                if (tempLevel > 0 && speed > Limits.MAX_SPEED_HEATED) {
+                val i = tempSteps.indexOf(tempC).coerceAtLeast(0)
+                tempC = tempSteps[(i + dir).coerceIn(0, tempSteps.size - 1)]
+                if (tempC > 0 && speed > Limits.MAX_SPEED_HEATED) {
                     speed = Limits.MAX_SPEED_HEATED
                     a.toast(tr("En chauffe, vitesse %d maximum", Limits.MAX_SPEED_HEATED))
                 }
             }
             2 -> {
-                var max = 10
+                var max = a.codec.maxSpeed
                 var why = trKey("Vitesse %d maximum")
-                if (tempLevel > 0) { max = Limits.MAX_SPEED_HEATED; why = trKey("En chauffe, vitesse %d maximum") }
+                if (tempC > 0) { max = Limits.MAX_SPEED_HEATED; why = trKey("En chauffe, vitesse %d maximum") }
                 if (reverse && max > Limits.MAX_SPEED_REVERSE) { max = Limits.MAX_SPEED_REVERSE; why = trKey("En sens inverse, vitesse %d maximum") }
                 if (accessory.maxSpeed < max) { max = accessory.maxSpeed; why = trKey("Avec le fouet, vitesse %d maximum") }
-                val next = (speed + dir).coerceIn(1, 10)
+                val next = (speed + dir).coerceIn(1, a.codec.maxSpeed)
                 if (next > max) a.toast(tr(why, max)) else speed = next
             }
         }
@@ -167,10 +177,22 @@ class ManualScreen(a: MainActivity, preset: app.toque.core.recipes.StepMachine? 
         refresh()
     }
 
-    private fun spec(hot: Boolean = false) = Programs.manual(
-        speed, tempLevel, if (reverse) Direction.COUNTER_CLOCKWISE else Direction.CLOCKWISE,
-        seconds * 1000L, accessory, hot,
-    )
+    private fun spec(hot: Boolean = false): JobSpec {
+        val base = Programs.manual(
+            speed, 0, if (reverse) Direction.COUNTER_CLOCKWISE else Direction.CLOCKWISE,
+            seconds * 1000L, accessory, hot,
+        )
+        if (tempC == 0) return base
+        val phase = base.phases[0]
+        // `withTemperature` pose le couple (cran de l'application, cran du fil) que le codec exige cohérent.
+        // Il rend null pour un degré hors de la table de la base, ce que [tempSteps] interdit déjà : on
+        // retombe alors sur le réglage **sans chauffe**, le seul repli sûr.
+        val set = BoardOffer.withTemperature(phase.setting, tempC, a.codec) ?: return base
+        return base.copy(phases = listOf(phase.copy(setting = set)))
+    }
+
+    /** Le réglage de la phase en préparation : seule source des deux crans de température. */
+    private fun settingFor() = spec().phases[0].setting
 
     private fun start() {
         val s = a.snapshot
@@ -189,10 +211,15 @@ class ManualScreen(a: MainActivity, preset: app.toque.core.recipes.StepMachine? 
         // La durée n'est renvoyée que si elle a été modifiée : changer la vitesse ne relance pas le minuteur.
         val total: Long? = if (timeEdited) s.elapsedMs + seconds * 1000L else null
         timeEdited = false
-        a.machine.adjust(speed, tempLevel, reverse, total, s.hotBlendConfirmed) { v ->
+        // Les deux crans voyagent ensemble, sans quoi un réglage à 40 °C en cours de programme retomberait
+        // à 37 °C (cf. `MachineController.adjust`).
+        val set = settingFor()
+        a.machine.adjust(speed, set.temperatureLevel, reverse, total, s.hotBlendConfirmed, set.smartTemperatureLevel) { v ->
             if (!v.ok && v.has(SafetyPolicy.HOT_BLEND)) {
-                a.confirm(tr("Contenu chaud"), tr("Le bol est à %d °C. Passer à la vitesse %d ?", a.snapshot.actualTempC, speed), tr("Confirmer"), icon = Icon.Kind.THERMO) {
-                    a.machine.adjust(speed, tempLevel, reverse, total, true) { a.refusal(it) }
+                // le motif de la sécurité, qui ne cite une température que si c'en est une
+                val why = v.reason(SafetyPolicy.HOT_BLEND).orEmpty()
+                a.confirm(tr("Contenu chaud"), why + "\n\n" + tr("Passer à la vitesse %d ?", speed), tr("Confirmer"), icon = Icon.Kind.THERMO) {
+                    a.machine.adjust(speed, set.temperatureLevel, reverse, total, true, set.smartTemperatureLevel) { a.refusal(it) }
                 }
             } else a.refusal(v)
         }
@@ -201,11 +228,8 @@ class ManualScreen(a: MainActivity, preset: app.toque.core.recipes.StepMachine? 
     private fun refresh() {
         val maxS = if (speed > 6) "max 15 min" else "max 99 min"
         timeCard.set(Ui.clock(seconds * 1000L), "", maxS)
-        if (tempLevel == 0) tempCard.set("—", "", tr("Sans chauffe"), Ui.TEXT2)
-        else {
-            val t = Mcc.celsiusForLevel(tempLevel)
-            tempCard.set("$t", "°C", if (t >= 100) tr("Ébullition") else if (t >= 60) tr("Cuisson") else tr("Tiédir"), Ui.tempColor(t))
-        }
+        if (tempC == 0) tempCard.set("—", "", tr("Sans chauffe"), Ui.TEXT2)
+        else tempCard.set("$tempC", "°C", if (tempC >= 100) tr("Ébullition") else if (tempC >= 60) tr("Cuisson") else tr("Tiédir"), Ui.tempColor(tempC))
         speedCard.set("$speed", "", when (speed) {
             1 -> tr("Mijoter")
             2, 3 -> tr("Mélanger")
@@ -228,8 +252,8 @@ class ManualScreen(a: MainActivity, preset: app.toque.core.recipes.StepMachine? 
     }
 
     override fun onSnapshot(s: Snapshot) {
-        ring.set(if (s.hasSample) s.actualTempC else 0, if (s.jobActive && s.jobTempLevel > 0) Mcc.celsiusForLevel(s.jobTempLevel) else
-            if (tempLevel > 0) Mcc.celsiusForLevel(tempLevel) else 0, s.speedLevel)
+        ring.set(if (s.hasSample) s.actualTempC else 0, if (s.jobActive && s.jobTempLevel > 0) a.codec.celsiusForLevel(s.jobTempLevel) else tempC,
+            s.speedLevel, BoardOffer.unreadableTemp(a.codec, s))
         // « — » plutôt qu'un faux zéro quand le poids net n'est pas connu (cf. Snapshot.weightKnown),
         // et tant qu'une remise à zéro demandée n'est pas tranchée (cf. Snapshot.tareWaiting).
         weight.text = if (!s.hasSample) tr("Base non connectée")

@@ -100,6 +100,14 @@ object BoardOffer {
         return setting.copy(temperatureLevel = codec.levelAtMost(celsius), smartTemperatureLevel = boardLevel)
     }
 
+    /**
+     * Le degré de la table de **la base** le plus proche de [askedC] sans le dépasser, 0 (sans chauffe)
+     * au pire. Une recette peut demander 42 °C, que ni l'une ni l'autre table ne tient : passer par la
+     * table de l'application ferait retomber à 37 °C un Smart qui sait tenir 40 °C.
+     */
+    fun boardDegreeAtMost(askedC: Int, codec: BoardCodec): Int =
+        codec.boardTemperaturesC.lastOrNull { it <= askedC } ?: 0
+
     /** Le programme peut-il être proposé sur cette base. */
     fun offers(spec: JobSpec, codec: BoardCodec): Boolean = boardRefusal(spec, codec) == null
 
@@ -126,4 +134,16 @@ object BoardOffer {
      */
     fun coldIsReadable(codec: BoardCodec, measuredC: Int): Boolean =
         codec.temperatureReliable || measuredC > 0
+
+    /**
+     * Texte à écrire **à la place** de la température mesurée quand elle ne veut rien dire sur cette
+     * base, ou `null` quand elle peut s'écrire telle quelle. Un seul endroit pour tous les écrans qui
+     * affichent la température du contenu : sinon l'un d'eux finit par écrire « < 37° » sur un bol
+     * bouillant. « chaud ? » tant que le contrôleur présume le contenu chaud (`contentMayBeHot`).
+     */
+    fun unreadableTemp(codec: BoardCodec, s: Snapshot): String? = when {
+        coldIsReadable(codec, s.actualTempC) -> null
+        s.contentMayBeHot -> tr("chaud ?")
+        else -> tr("inconnue")
+    }
 }

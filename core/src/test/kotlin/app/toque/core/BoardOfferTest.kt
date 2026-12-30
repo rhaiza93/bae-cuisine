@@ -4,7 +4,11 @@ import app.toque.core.machine.Accessory
 import app.toque.core.machine.BoardOffer
 import app.toque.core.machine.JobKind
 import app.toque.core.machine.Programs
+import app.toque.core.machine.SafetyPolicy
 import app.toque.core.machine.Setting
+import app.toque.core.machine.Snapshot
+import app.toque.core.machine.Verdict
+import app.toque.core.machine.Violation
 import app.toque.core.protocol.ConnectCodec
 import app.toque.core.protocol.Direction
 import app.toque.core.protocol.Mcc
@@ -23,6 +27,33 @@ import org.junit.Test
  * « Connect » codées en dur dans les écrans : un écran ne doit jamais comparer un nom de modèle.
  */
 class BoardOfferTest {
+
+    // ------------------------------------------------------------------ température affichée
+
+    /** Le Connect écrit toujours sa mesure : « < 37° » y veut bien dire « pas encore chaud ». */
+    @Test fun theConnectAlwaysShowsItsReading() {
+        assertNull(BoardOffer.unreadableTemp(ConnectCodec, Snapshot(hasSample = true, actualTempC = 0)))
+        assertNull(BoardOffer.unreadableTemp(ConnectCodec, Snapshot(hasSample = true, actualTempC = 72)))
+    }
+
+    /**
+     * Le Smart renvoie 0 °C à l'arrêt, bol bouillant compris : ce zéro ne s'écrit jamais. On écrit ce
+     * qu'on sait à la place, « chaud ? » tant que le contrôleur présume le contenu chaud.
+     */
+    @Test fun aZeroFromTheSmartIsNeverWrittenAsCold() {
+        val atRest = Snapshot(hasSample = true, actualTempC = 0, tempReliable = false)
+        assertEquals("chaud ?", BoardOffer.unreadableTemp(SmartCodec(), atRest.copy(contentMayBeHot = true)))
+        assertEquals("inconnue", BoardOffer.unreadableTemp(SmartCodec(), atRest))
+        // une valeur au-dessus de zéro, elle, se montre (pendant et après une chauffe)
+        assertNull(BoardOffer.unreadableTemp(SmartCodec(), atRest.copy(actualTempC = 70, contentMayBeHot = true)))
+    }
+
+    /** Les confirmations de mixage chaud citent le motif de la sécurité, qui sait si la mesure vaut. */
+    @Test fun aRefusalGivesTheReasonOfItsCode() {
+        val v = Verdict.refuse(listOf(Violation("speed", "vitesse"), Violation(SafetyPolicy.HOT_BLEND, "le bol a chauffé")))
+        assertEquals("le bol a chauffé", v.reason(SafetyPolicy.HOT_BLEND))
+        assertNull(v.reason("absent"))
+    }
 
     // ------------------------------------------------------------------ Connect : rien ne change
 

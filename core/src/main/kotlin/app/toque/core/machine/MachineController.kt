@@ -49,6 +49,8 @@ data class Fault(val code: FaultCode, val message: String, val boardCode: Int = 
 class Verdict private constructor(val ok: Boolean, val violations: List<Violation>) {
     val message: String get() = violations.joinToString("\n") { it.message }
     fun has(code: String): Boolean = violations.any { it.code == code }
+    /** Motif du refus de code [code], ou null : c'est la sécurité qui sait si une mesure vaut d'être citée. */
+    fun reason(code: String): String? = violations.firstOrNull { it.code == code }?.message
 
     companion object {
         val OK = Verdict(true, emptyList())

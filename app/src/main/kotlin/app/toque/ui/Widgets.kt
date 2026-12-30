@@ -201,9 +201,13 @@ class TempRing(c: Context) : View(c) {
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val r = RectF()
 
-    fun set(actual: Int, target: Int, rpmLevel: Int) {
-        if (actual == this.actual && target == this.target && rpmLevel == this.rpmLevel) return
+    /** Texte écrit au centre à la place de la mesure quand elle ne veut rien dire (`BoardOffer.unreadableTemp`). */
+    private var unreadable: String? = null
+
+    fun set(actual: Int, target: Int, rpmLevel: Int, unreadable: String? = null) {
+        if (actual == this.actual && target == this.target && rpmLevel == this.rpmLevel && unreadable == this.unreadable) return
         this.actual = actual
+        this.unreadable = unreadable
         this.target = target
         this.rpmLevel = rpmLevel
         invalidate()
@@ -235,7 +239,7 @@ class TempRing(c: Context) : View(c) {
         text.color = Ui.TEXT
         text.textSize = size * 0.27f
         // la sonde du robot ne sait rien dire sous 37 °C : elle envoie 0
-        canvas.drawText(BowlTemp.label(actual), cx + size * 0.02f, cy + size * 0.08f, text)
+        canvas.drawText(unreadable ?: BowlTemp.label(actual), cx + size * 0.02f, cy + size * 0.08f, text)
         text.typeface = Ui.REGULAR
         text.color = Ui.TEXT2
         text.textSize = size * 0.075f

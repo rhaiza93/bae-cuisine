@@ -155,14 +155,19 @@ class MachineClient(private val context: Context) {
     fun suspendPort(cb: (Verdict) -> Unit) = sendRaw(Ipc.SUSPEND_PORT, null, cb)
     fun resumePort(cb: (Verdict) -> Unit = {}) = sendRaw(Ipc.RESUME_PORT, null, cb)
 
+    /**
+     * [smartTemp] : cran de la table **du fil**, qui accompagne [temp] quand la table de l'application ne
+     * sait pas désigner le degré demandé (les 40 °C du Smart). `MachineController.adjust` attend ce couple.
+     */
     fun adjust(speed: Int? = null, temp: Int? = null, reverse: Boolean? = null, totalMs: Long? = null,
-               hot: Boolean = false, cb: (Verdict) -> Unit) {
+               hot: Boolean = false, smartTemp: Int? = null, cb: (Verdict) -> Unit) {
         val b = Bundle()
         speed?.let { b.putInt("speed", it) }
         temp?.let { b.putInt("temp", it) }
         reverse?.let { b.putBoolean("reverse", it) }
         totalMs?.let { b.putLong("totalMs", it) }
         b.putBoolean("hot", hot)
+        smartTemp?.let { b.putInt("smartTemp", it) }
         sendRaw(Ipc.ADJUST, b, cb)
     }
 

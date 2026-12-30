@@ -75,8 +75,23 @@ object Ipc {
         b.putIntArray("speeds", j.phases.map { it.setting.speed }.toIntArray())
         b.putIntArray("temps", j.phases.map { it.setting.temperatureLevel }.toIntArray())
         b.putIntArray("dirs", j.phases.map { it.setting.direction.androidValue }.toIntArray())
+        b.putIntArray("smarts", smartWire(j.phases.map { it.setting.smartTemperatureLevel }))
         b.putLongArray("durations", j.phases.map { it.durationMs }.toLongArray())
         return b
+    }
+
+    /**
+     * Crans de la table du fil, -1 pour « aucun » : sans eux, les 40 °C du Smart choisis dans l'interface
+     * repartiraient à 37 °C de l'autre côté de l'IPC. Le programme imposé, lui, ne traverse pas :
+     * `MachineController.startJob` le retrouve avec `BoardOffer.forBoard`.
+     */
+    fun smartWire(levels: List<Int?>): IntArray = levels.map { it ?: -1 }.toIntArray()
+
+    /** Relecture de [smartWire] : absents (pair plus ancien), aucune phase n'en a ; taille fausse, `null`. */
+    fun smartLevels(raw: IntArray?, n: Int): List<Int?>? = when {
+        raw == null -> List(n) { null }
+        raw.size != n -> null
+        else -> raw.map { it.takeIf { v -> v >= 0 } }
     }
 
     fun bundleToJob(b: Bundle): JobSpec? {
@@ -87,10 +102,11 @@ object Ipc {
         val durations = b.getLongArray("durations") ?: return null
         val n = ops.size
         if (speeds.size != n || temps.size != n || dirs.size != n || durations.size != n || n == 0) return null
+        val smarts = smartLevels(b.getIntArray("smarts"), n) ?: return null
         val phases = (0 until n).map { i ->
             val op = Operation.values().firstOrNull { it.wire == ops[i] } ?: return null
             val dir = if (dirs[i] == 0) Direction.COUNTER_CLOCKWISE else Direction.CLOCKWISE
-            Phase(Setting(op, speeds[i], temps[i], dir), durations[i])
+            Phase(Setting(op, speeds[i], temps[i], dir, smartTemperatureLevel = smarts[i]), durations[i])
         }
         return JobSpec(
             kind = try { JobKind.valueOf(b.getString("kind") ?: "") } catch (_: Exception) { return null },

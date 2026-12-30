@@ -281,7 +281,10 @@ class MachineService : Service() {
                     (if (data.getBoolean("reverse")) Direction.COUNTER_CLOCKWISE else Direction.CLOCKWISE) else null
                 val total = if (data.containsKey("totalMs")) data.getLong("totalMs") else null
                 val hot = data.getBoolean("hot")
-                l.post { c -> reply(to, id, c.adjust(speed, temp, dir, total, hot)) }
+                // Le cran du fil ne voyage qu'avec celui de l'application : absent, `adjust` garde celui
+                // du réglage en cours (cf. `MachineController.adjust`).
+                val smart = if (data.containsKey("smartTemp")) data.getInt("smartTemp") else null
+                l.post { c -> reply(to, id, c.adjust(speed, temp, dir, total, hot, smart)) }
             }
             Ipc.TURBO_DOWN -> {
                 val acc = try { Accessory.valueOf(data.getString("accessory") ?: "") } catch (_: Exception) { Accessory.BLADE }
