@@ -128,7 +128,8 @@ case "$OUT" in *installed*) ;; *) die "installation de bae-root.sh impossible : 
 # propriétaire et peut porter une autre clé (après un `adb uninstall`, ou un changement de clé) : l'enregistrement est
 # effacé, et Bae réécrit le sien à son prochain démarrage. Pas de comparaison avant : packages.xml, où le robot lit le
 # certificat installé, peut n'être écrit par Android que quelques secondes après l'installation.
-a shell "su -c 'rm -f /data/adb/bae-cert'"
+OUT=$(a shell "su -c 'rm -f /data/adb/bae-cert && echo cleared'" 2>&1 || true)
+case "$OUT" in *cleared*) ;; *) die "effacement de /data/adb/bae-cert impossible : $OUT" ;; esac
 
 # Écran d'accueil : Bae déclare aussi category.HOME, donc sans choix le robot s'arrêterait au démarrage sur
 # « quelle appli d'accueil ? ». Ce script ne fait PAS de Bae l'accueil : il garde l'appli d'origine.

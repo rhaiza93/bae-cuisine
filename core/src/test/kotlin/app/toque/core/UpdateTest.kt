@@ -4,6 +4,7 @@ import app.toque.core.update.Releases
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -43,5 +44,12 @@ class UpdateTest {
         assertEquals("v0.3.0", r.title)
         assertNull(r.apkUrl)
         assertEquals("", r.notes)
+    }
+
+    /** Le numéro de version finit dans un nom de fichier puis dans une commande root : chiffres et points seulement. */
+    @Test fun tagWithAnythingButANumberIsRefused() {
+        for (tag in listOf("v1.2.3'; rm -rf /data; '", "../../x", "1.2.3/..", "v1.2-beta", "", "v1.2.3.4.5"))
+            assertThrows(tag, IllegalArgumentException::class.java) { Releases.parse("""{"tag_name":"$tag","assets":[]}""") }
+        assertEquals("1.2.3", Releases.parse("""{"tag_name":"v1.2.3","assets":[]}""").version)
     }
 }

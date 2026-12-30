@@ -16,7 +16,8 @@
 # sur ce robot ne peut donc pas priver la vraie Bae du root. Règle prudente : on ne refuse que quand les deux
 # certificats sont connus ET différents ; un doute laisse le comportement d'avant.
 # Une réinstallation de Bae signée par une AUTRE clé (changement de clé du projet) doit effacer /data/adb/bae-cert :
-# tools/install-robot.ps1 et .sh l'effacent à chaque installation (Bae réenregistre le sien à son démarrage).
+# tools/install-robot.ps1 et .sh l'effacent à chaque installation (Bae réenregistre le sien à son démarrage), et la
+# désinstallation par l'outillage l'efface avec ce script (Get-UninstallCleanup, tools/robot-model.ps1).
 X=/data/system/packages.xml
 EXPECTED=/data/adb/bae-cert
 cert() {
