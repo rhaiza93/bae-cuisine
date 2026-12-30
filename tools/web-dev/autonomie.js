@@ -260,7 +260,7 @@ function createEngine({ machine, setMotor, beep }) {
     if (s.stop === "add" || s.stop === "hand") {
       setMotor(null);
       run.phase = s.stop;
-      run.add = s.weigh ? { label: s.weigh.label, grams: s.weigh.grams, startWeight: machine.weightG } : null;
+      run.add = s.weigh ? { label: s.weigh.label, grams: s.weigh.grams, startWeight: machine.weightG, got: 0 } : null;
       run.sawOpen = machine.lidOpen; run.lidCycled = false; run.held = false; run.lastOpens = machine.lidOpens || 0;
       beep("alert");
       return;
@@ -381,6 +381,7 @@ function createEngine({ machine, setMotor, beep }) {
       case "add": {
         if (run.held) break;
         const a = run.add, got = a ? machine.weightG - a.startWeight : 0;
+        if (a) a.got = Math.max(0, got);   // publié comme CookEngine.Add.got : la page lit cette progression
         // poids stable 1,2 s : un doigt sur l'écran ou le couvercle qu'on ferme font monter la balance (CookEngine.kt)
         if (a && Math.abs(machine.weightG - (a.steadyW === undefined ? Infinity : a.steadyW)) > 5) { a.steadyW = machine.weightG; a.steadyMs = 0; } else if (a) a.steadyMs += simDt;
         const steady = !a || a.steadyMs >= 1200;

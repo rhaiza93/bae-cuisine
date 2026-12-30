@@ -2598,14 +2598,17 @@
         st ? ingChips(fr, st) : null,
         h("p", { class: "plain-big" }, ph === "add" ? T("Ouvre le couvercle, ajoute, referme : le robot repart tout seul. Ou touche « C'est ajouté ».") : T("Fais-le, puis touche « C'est fait ».")));
       if (a && a.grams) {
-        const got = Math.max(0, m.weightG - a.startWeight), ok = got >= a.grams * 0.95;
+        // a.got vient du moteur de cuisson (CookEngine.Add.got) : la différence y est comptée dans
+        // l'échelle de ses propres repères. Refaite ici sur m.weightG, elle valait 0 tant qu'aucune
+        // référence de bol vide n'était connue — « 0 / 200 g » pendant qu'on versait.
+        const got = Math.max(0, a.got || 0), ok = got >= a.grams * 0.95;
         addTo(box, h("div", { class: "weigh" }, h("div", { class: "val num" }, h("span", { "data-v": "got" }, got), " ", h("small", null, "/ " + a.grams + " g" + (runAddLabel ? " " + runAddLabel.toLowerCase() : ""))),
           h("div", { class: "bar" + (ok ? " ok" : ""), "data-v": "bar" }, h("i", { style: { width: Math.min(100, Math.round(100 * got / a.grams)) + "%" } })),
           h("p", { class: "muted small", "data-v": "weighmsg", "aria-live": "polite" }, ok ? T("C'est le bon poids : referme le couvercle") : got > 0 ? T("Encore {0} g", Math.max(0, Math.round(a.grams - got))) : T("Verse directement dans le bol posé sur le robot"))));
       }
       if (ph === "add") addTo(box, h("div", { class: "checks" },
         h("div", { class: run.lidCycled ? "ok" : "" }, h("i"), run.lidCycled ? T("Couvercle ouvert puis refermé") : m.lidOpen ? T("Couvercle ouvert : ajoute, puis referme") : T("Ouvre le couvercle pour ajouter")),
-        a && a.grams ? (() => { const g = Math.max(0, m.weightG - a.startWeight), okW = g >= a.grams * 0.95;
+        a && a.grams ? (() => { const g = Math.max(0, a.got || 0), okW = g >= a.grams * 0.95;
           return h("div", { class: okW ? "ok" : "" }, h("i"), okW ? T("Poids atteint") : T("Poids : encore {0} g", Math.round(a.grams - g))); })() : null));
       if (run.timerMinutes && ph === "hand") addTo(box, h("button", { class: "btn ghost", onclick: control("timer", { minutes: run.timerMinutes }) }, svg(ICON.clock), T("Minuteur {0}", minutes(run.timerMinutes))));
       if (runNext) addTo(box, h("p", { class: "muted small" }, T("Ensuite : {0}", runNext)));
@@ -2768,7 +2771,7 @@
     set("remain", clock(run.remainingMs)); set("count", run.countdown);
     if (run.nextStop) set("next", T("dans {0}", clock(run.nextStop.inMs)));
     if (run.add && run.add.grams) {
-      const got = Math.max(0, st.machine.weightG - run.add.startWeight);
+      const got = Math.max(0, run.add.got || 0);
       set("got", got);
       view.querySelectorAll('[data-v="bar"] i').forEach((el) => (el.style.width = Math.min(100, Math.round(100 * got / run.add.grams)) + "%"));
       // balance : poids atteint → un bip, une vibration et la barre passe au vert (une seule fois par ajout)

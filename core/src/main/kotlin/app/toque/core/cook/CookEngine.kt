@@ -69,6 +69,18 @@ class CookEngine(
     @Volatile var requireReview: Boolean = false,
 ) {
     class Add(val label: String, val grams: Int, var startWeight: Int) {
+        /**
+         * Ce qui a été versé jusqu'ici, en grammes : la **différence** que [weighed] vient de calculer,
+         * publiée telle quelle dans la vue de la cuisson.
+         *
+         * Les surfaces la **lisent** au lieu de la refaire. La page téléphone la refaisait sur
+         * `Snapshot.weightG`, qui vaut 0 tant qu'aucune référence de bol vide n'est connue, tandis que
+         * [startWeight] est compté dans l'échelle de `Snapshot.trendWeightG` : la barre de progression
+         * restait alors clouée à « 0 / 200 g » pendant que l'ingrédient se versait, et un zéro affiché à
+         * côté d'un objectif se lit comme une mesure. Les deux échelles ne se mélangent qu'ici.
+         */
+        var got = 0
+
         /** Poids de départ couvercle fermé, puis couvercle ouvert (le couvercle pèse aussi) ; null tant qu'il n'est pas stable. */
         var closed: Int? = null
         var open: Int? = null
@@ -76,6 +88,18 @@ class CookEngine(
         var gotOpen = 0
         var enteredAt = 0L
         var openedAt = 0L
+        /**
+         * Échelle de la série de poids au moment où ces repères ont été pris (`Snapshot.weightKnown`) :
+         * net quand elle est vraie, brute sinon. Qu'elle change en cours d'ajout décale tout d'un poids
+         * de bol, et les repères ne veulent plus rien dire.
+         */
+        var weightKnown: Boolean? = null
+        /**
+         * Repères à reprendre : ils ont été pris sur une autre échelle. Le repère couvercle fermé n'est
+         * normalement plus retouché une fois le couvercle ouvert — il le faut ici, sans quoi l'ajout
+         * resterait sans base de comparaison et ne s'achèverait jamais.
+         */
+        var rebase = false
     }
 
     // Poids stable : le doigt sur l'écran ou le couvercle qu'on ferme font monter la balance de plusieurs kilos.
@@ -316,7 +340,9 @@ class CookEngine(
         val dt = if (lastTick == Long.MIN_VALUE) 0L else (nowMs - lastTick).coerceIn(0, 1_000)
         lastTick = nowMs
         now = nowMs
-        if (Math.abs(s.weightG - steadyWeight) > STEADY_G) { steadyWeight = s.weightG; steadySince = nowMs }
+        // Tout le suivi des ajouts travaille sur des écarts : il prend donc la lecture faite pour cela
+        // (Snapshot.trendWeightG), qui vaut encore quelque chose avant qu'un bol vide ait été pesé.
+        if (Math.abs(s.trendWeightG - steadyWeight) > STEADY_G) { steadyWeight = s.trendWeightG; steadySince = nowMs }
         lid.feed(nowMs, s)
         val r = run ?: return watch(null)
         // suivi du couvercle : ouvert puis refermé = « j'ai ajouté »
@@ -466,24 +492,50 @@ class CookEngine(
      * On compare toujours couvercle fermé à couvercle fermé, ouvert à ouvert.
      */
     private fun weighed(a: Add, s: Snapshot, steady: Boolean, sawOpen: Boolean): Boolean {
-        val w = if (s.lidOpen && lid.lidOn) s.weightG - (lid.lidWeight ?: 0) else s.weightG
+        // La série de poids vient de changer d'échelle : une référence de bol vide a été relevée, ou
+        // perdue par doute (cf. MachineController.observeTare). Tous les repères de cet ajout datent de
+        // l'autre échelle. On les reprend depuis la lecture du moment plutôt que de laisser le poids du
+        // bol passer pour l'ingrédient versé — l'étape s'achèverait sans que rien ait été ajouté — ou,
+        // dans l'autre sens, bloquer l'étape pour toujours.
+        if (a.weightKnown != s.weightKnown) {
+            a.weightKnown = s.weightKnown
+            a.closed = null
+            a.open = null
+            a.gotOpen = 0
+            a.openedAt = 0L
+            a.rebase = true
+            a.enteredAt = now
+            a.startWeight = s.trendWeightG
+            // Les repères repartent de zéro : la progression publiée aussi, sinon elle garderait la valeur
+            // calculée dans l'autre échelle.
+            a.got = 0
+            return false
+        }
+        val w = if (s.lidOpen && lid.lidOn) s.trendWeightG - (lid.lidWeight ?: 0) else s.trendWeightG
         if (!s.lidOpen) {
             a.openedAt = 0L
-            if (!sawOpen && steady && (a.closed == null || now - a.enteredAt < SETTLE_MS)) a.closed = s.weightG
+            if ((!sawOpen || a.rebase) && steady && (a.closed == null || now - a.enteredAt < SETTLE_MS)) {
+                a.closed = s.trendWeightG
+                a.rebase = false
+            }
         } else {
             if (a.openedAt == 0L) a.openedAt = now
-            if (steady && a.open == null && now - a.openedAt >= STEADY_MS && bowlHere(s)) a.open = w
+            if (steady && a.open == null && now - a.openedAt >= STEADY_MS && bowlHere(s)) {
+                a.open = w
+                a.rebase = false
+            }
             val o = a.open
             if (o != null && steady) a.gotOpen = w - o
         }
         val c = a.closed
         // ce qui est versé, sans le poids du couvercle : ouvert on compare à ouvert, fermé à fermé ; si on ne l'a jamais vu fermé, on garde la mesure ouverte
-        val got = if (s.lidOpen) a.open?.let { w - it } ?: 0 else if (c != null && steady) maxOf(a.gotOpen, s.weightG - c) else a.gotOpen
-        a.startWeight = s.weightG - got
+        val got = if (s.lidOpen) a.open?.let { w - it } ?: 0 else if (c != null && steady) maxOf(a.gotOpen, s.trendWeightG - c) else a.gotOpen
+        a.startWeight = s.trendWeightG - got
+        a.got = maxOf(0, got)
         val need = a.grams * 0.95
         if (!steady) return false
         // fermé, et déjà pesé fermé avant : c'est la mesure sûre ; la mesure ouverte ne suffit plus (couvercle posé trop tôt)
-        if (!s.lidOpen && c != null) return s.weightG - c >= need || (a.gotOpen >= need && s.weightG - c >= a.grams * 0.5 - 25)
+        if (!s.lidOpen && c != null) return s.trendWeightG - c >= need || (a.gotOpen >= need && s.trendWeightG - c >= a.grams * 0.5 - 25)
         return a.gotOpen >= need
     }
 
@@ -493,16 +545,18 @@ class CookEngine(
         val r = run!!
         r.step = i
         r.message = ""
+        r.remaining = 0
         val s = steps.getOrNull(i)
         if (s == null || s.stop == Stop.END) return done(i)
         if (s.stop == Stop.ADD || s.stop == Stop.HAND) {
             motorOff()
             r.phase = s.stop
             r.add = s.weigh?.let {
-                Add(it.label, it.grams, snap.weightG).apply {
+                Add(it.label, it.grams, snap.trendWeightG).apply {
                     enteredAt = now
+                    weightKnown = snap.weightKnown
                     // rien n'a tourné récemment : le poids affiché est déjà le bon
-                    if (!lidOpen && now - steadySince >= STEADY_MS && now - lastCookAt > SETTLE_MS) closed = snap.weightG
+                    if (!lidOpen && now - steadySince >= STEADY_MS && now - lastCookAt > SETTLE_MS) closed = snap.trendWeightG
                 }
             }
             r.sawOpen = lidOpen; r.lidCycled = false; r.held = false
@@ -536,6 +590,16 @@ class CookEngine(
         val s = steps[i]
         r.step = i
         val m = s.machine ?: return enter(i + 1, true)
+        // Durée de CETTE étape, fixée avant les contrôles qui peuvent mettre en pause : « Reprendre »
+        // garde ce reste ; un reste hérité d'une autre étape (minuteur arrêté tôt…) n'est jamais repris.
+        // Turbo : N coups de 1 s séparés de 1 s (Safety.kt : 3 s max par appui), jamais N secondes d'affilée
+        val full = if (m.program == StepProgram.TURBO) pulses(m) * 2000L - 1000 else m.seconds * 1000L
+        if (!keepRemaining || r.stepMs != full || r.remaining !in 1..full) {
+            r.stepMs = full
+            r.remaining = full
+            r.pulsesLeft = pulses(m)
+            r.turboOffAt = NEVER
+        }
         if (lidOpen) { r.phase = PAUSED; r.message = tr("Couvercle ouvert : ferme-le pour continuer."); motorOff(); return }
         if (!bowl) { r.phase = PAUSED; r.message = tr("Bol absent."); motorOff(); return }
         // Safety.kt juge sur la température RÉELLE du contenu (bol déjà chaud avant la recette, par ex.)
@@ -556,13 +620,6 @@ class CookEngine(
             return
         }
         r.phase = COOKING; r.message = ""
-        // Turbo : N coups de 1 s séparés de 1 s (Safety.kt : 3 s max par appui), jamais N secondes d'affilée
-        if (!keepRemaining) {
-            r.stepMs = if (m.program == StepProgram.TURBO) pulses(m) * 2000L - 1000 else m.seconds * 1000L
-            r.remaining = r.stepMs
-            r.pulsesLeft = pulses(m)
-            r.turboOffAt = NEVER
-        }
         if (m.program == StepProgram.TURBO) return turboTick(r, m)
         if (r.remaining < Limits.MIN_MS) { r.remaining = 0; return next(r) }   // reste < 1 s : étape finie
         val label = tr("%s · étape %d", r.r.title.take(60), i + 1)
@@ -686,7 +743,10 @@ class CookEngine(
             "text" to (s?.text ?: ""), "setting" to s?.machine?.let { settingMap(it) },
             "remainingMs" to maxOf(0L, r.remaining), "stepMs" to r.stepMs,
             "countdown" to ceil(r.countdownMs / 1000.0).toLong().coerceAtLeast(0),
-            "add" to a?.let { linkedMapOf("label" to it.label, "grams" to it.grams, "startWeight" to it.startWeight) },
+            // `got` est la seule progression publiée : `startWeight` reste là pour les clients déjà
+            // installés, mais il est compté dans l'échelle de `Snapshot.trendWeightG` et ne se soustrait
+            // donc pas d'un `weightG` (cf. [Add.got]).
+            "add" to a?.let { linkedMapOf("label" to it.label, "grams" to it.grams, "startWeight" to it.startWeight, "got" to it.got) },
             "lidCycled" to r.lidCycled, "next" to (all.getOrNull(i + 1)?.text ?: ""), "nextStop" to nextStop, "chained" to chained,
             "finish" to r.finish, "timerMinutes" to (s?.timerMinutes ?: 0), "message" to r.message, "from" to r.from, "scale" to r.scale,
         )

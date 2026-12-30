@@ -57,9 +57,31 @@ class EngineBench(config: ControllerConfig = ControllerConfig()) {
 
     init { tick() }
 
+    /**
+     * Fait passer l'état pour celui d'une base qui pèse brut sans référence de bol vide (le Smart avant
+     * calibration) : poids net figé à 0 et annoncé inconnu, lecture brute = bol + contenu.
+     */
+    var asUnreferencedSmart = false
+
+    /** Balance qui pèse brut (bol 2150 g), avec une référence de bol vide que [referenceKnown] peut retirer. */
+    var asGrossScale = false
+    var referenceKnown = true
+
     fun tick() {
-        e.tick(b.clock.now, b.snap)
+        val raw = b.snap
+        val s = when {
+            asUnreferencedSmart -> raw.copy(weightG = 0, weightKnown = false, rawScaleG = raw.weightG + 2_150)
+            asGrossScale -> raw.copy(
+                weightG = if (referenceKnown) raw.weightG else 0,
+                weightKnown = referenceKnown,
+                rawScaleG = raw.weightG + 2_150,
+            )
+            else -> raw
+        }
+        e.tick(b.clock.now, s)
         val p = e.phase
+        // WebControl.phase() lit e.phase sans construire toute la vue (UI-M3) : les deux doivent concorder
+        assertEquals(e.view()?.get("phase") ?: "", p)
         if (phases.lastOrNull() != p) phases += p
     }
 
@@ -248,6 +270,105 @@ class CookEngineTest {
         assertEquals("add", x.e.phase)
         x.lid(true); x.pour(200); x.lid(false)
         assertEquals("countdown", x.e.phase)
+    }
+
+    /**
+     * Smart sans référence de bol vide : `Snapshot.weightG` vaut 0 et n'est pas annoncé, mais le suivi
+     * des ajouts travaille sur des écarts (`Snapshot.trendWeightG`) et l'étape « 200 g de farine »
+     * s'achève quand même. Un poids net figé à 0 tuerait ce suivi.
+     */
+    @Test fun aWeighedStepStillAdvancesOnAnUnreferencedGrossScale() {
+        val x = EngineBench()
+        x.asUnreferencedSmart = true
+        assertNull(x.e.start(StepAnalysis.plan(pancake), hotBlendOk = false, from = "téléphone"))
+        x.run(2_000)
+        assertEquals("add", x.e.phase)
+        x.lid(true); x.pour(200); x.lid(false)
+        assertEquals("countdown", x.e.phase)
+    }
+
+    /**
+     * **Ce que la barre de progression affiche**, sur le même Smart sans référence : la vue publie `got`,
+     * la différence que le moteur a calculée dans l'échelle de ses propres repères. La page téléphone la
+     * refaisait sur `weightG - startWeight` — `weightG` vaut 0 ici et `startWeight` est compté en brut,
+     * donc la soustraction rendait toujours ≤ 0 et la barre restait clouée à « 0 / 200 g » pendant que
+     * l'ingrédient se versait.
+     */
+    @Test fun theWeighedAdditionPublishesItsProgressOnAnUnreferencedGrossScale() {
+        val x = EngineBench()
+        x.asUnreferencedSmart = true
+        assertNull(x.e.start(StepAnalysis.plan(pancake), hotBlendOk = false, from = "téléphone"))
+        x.run(2_000)
+        assertEquals("add", x.e.phase)
+        fun add() = x.view()["add"] as Map<*, *>
+        assertEquals(0, add()["got"])
+        x.lid(true)
+        x.run(3_000)                       // le repère « couvercle ouvert » se prend sur un poids établi
+        x.b.board.contentWeightG = 120
+        x.run(3_000)
+        // à quelques grammes près : la base simulée bruite sa lecture comme la vraie
+        assertTrue("la moitié versée se voit : " + add()["got"], (add()["got"] as Int) in 110..130)
+        // et la soustraction que faisait la page ne voit toujours rien : c'est bien `got` qui porte le sens
+        assertEquals(0, Math.max(0, x.b.snap.weightG - (add()["startWeight"] as Int)))
+        // encore sous le seuil d'achèvement (0,95 × 200 g) : l'étape dure, et la progression suit
+        x.b.board.contentWeightG = 170
+        x.run(3_000)
+        assertEquals("add", x.e.phase)
+        assertTrue("presque versé : " + add()["got"], (add()["got"] as Int) in 160..180)
+    }
+
+    /**
+     * La progression publiée repart de zéro **dans le tour même** où l'échelle des poids change.
+     *
+     * `weighed` y reprend ses repères et rend la main aussitôt, sans repasser par son calcul : sans
+     * `a.got = 0` dans cette branche, la page afficherait, en face de « / 200 g », un écart calculé dans
+     * l'autre échelle — un chiffre faux à côté d'un objectif, la classe de défaut même que cette tâche
+     * corrige. Au tour suivant le calcul normal reprend et recouvre la valeur, d'où l'unique `tick()`.
+     */
+    @Test fun theProgressRestartsAtZeroTheVeryTickTheScaleChanges() {
+        val x = EngineBench()
+        x.asGrossScale = true
+        assertNull(x.e.start(StepAnalysis.plan(pancake), hotBlendOk = false, from = "téléphone"))
+        x.run(2_000)
+        assertEquals("add", x.e.phase)
+        fun got() = (x.view()["add"] as Map<*, *>)["got"] as Int
+        x.lid(true)
+        x.run(3_000)                       // le repère « couvercle ouvert » se prend sur un poids établi
+        x.b.board.contentWeightG = 120
+        x.run(3_000)
+        assertTrue("l'ajout a bien progressé avant le changement d'échelle : " + got(), got() > 50)
+        // « Zéro » ambigu : la référence tombe, la série passe du net au brut
+        x.referenceKnown = false
+        x.tick()
+        assertEquals(0, got())
+    }
+
+    /**
+     * Référence de bol vide **perdue en pleine étape d'ajout** (« Zéro » juste avant de verser, et la base
+     * répond quelque chose d'ambigu) : la série passe du net au brut et saute du poids du bol. Les repères
+     * de l'ajout sont repris, et l'étape ne s'achève **pas** toute seule : sans cela la recette passerait
+     * l'ingrédient sans qu'il ait été versé, et rien ne le dirait.
+     */
+    @Test fun losingTheReferenceDuringAnAddDoesNotCompleteIt() {
+        val x = EngineBench()
+        assertNull(x.e.start(StepAnalysis.plan(pancake), hotBlendOk = false, from = "téléphone"))
+        x.run(2_000)
+        assertEquals("add", x.e.phase)
+        // balance qui pèse brut (bol 2150 g), référence connue : les repères de l'ajout sont pris en net
+        x.asGrossScale = true
+        x.run(2_000)
+        assertEquals("add", x.e.phase)
+        x.lid(true)
+        // « Zéro » juste avant de verser, et la base répond quelque chose d'ambigu : référence abandonnée.
+        // La série passe du net au brut et bondit de 2150 g, bien au-delà des 200 g attendus.
+        x.referenceKnown = false
+        x.run(1_000)
+        x.lid(false)
+        x.run(5_000)
+        assertEquals("l'étape attend toujours l'ingrédient", "add", x.e.phase)
+        // et elle s'achève encore normalement quand on verse pour de bon
+        x.lid(true); x.pour(200); x.lid(false)
+        assertTrue("l'ingrédient versé fait bien avancer l'étape", x.until(6_000) { x.e.phase == "countdown" })
     }
 
     /** Relevé sur le robot : 0 g envoyés pendant le programme, puis tout le contenu d'un coup une fois arrêté. */
@@ -570,6 +691,29 @@ class CookEngineTest {
     }
 
     /**
+     * COOK-H1 : minuteur arrêté avant la fin (« J'ai fini »), puis l'étape enchaînée est mise en pause
+     * (contenu chaud) : à la reprise, elle doit durer SON temps, pas le reste du minuteur.
+     */
+    @Test fun resumeAfterAnEarlyTimerUsesTheStepOwnDuration() {
+        val x = EngineBench()
+        heat(x)
+        val plan = CookPlan("refroidir", "Refroidir puis mixer", listOf(
+            CookStep("Laisser refroidir 10 min.", null, null, Stop.HAND, false, 10),
+            CookStep("Mixer 1 min vitesse 8.", manual(60, 8), null, Stop.AUTO, false, 0),
+            CookStep("Servir.", null, null, Stop.END, false, 0),
+        ), false, 1)
+        assertNull(x.e.start(plan, false))
+        assertEquals("hand", x.e.phase)
+        assertNull(x.e.control("timer", 10.0))
+        x.run(3_000)
+        assertNull(x.e.control("added"))
+        assertTrue(x.until(8_000) { x.e.phase == "paused" })
+        assertEquals(CookEngine.HOT_MESSAGE, x.view()["message"])
+        assertNull(x.e.control("resume"))
+        assertEquals(60_000L, x.specs.last().totalMs)
+    }
+
+    /**
      * **Une étape Turbo demande l'accord du Turbo, pas celui du « mixage chaud ».** Le Turbo sur contenu
      * présumé chaud est devenu confirmable le 28/12 ; il passait alors par le message du mixage, qui
      * nommait une autre action que celle qu'on allait autoriser. Demander un accord en désignant le
@@ -700,15 +844,6 @@ class CookEngineTest {
         assertEquals("Ajouter 100 ml de lait.", nextStop["origText"])
     }
 
-    /** Relecture du 29/12 : une recette arrêtée restée à l'écran ne retient plus la synchro de nuit. */
-    @Test fun aStoppedRecipeDoesNotHoldTheNightSync() {
-        assertFalse(CookEngine.occupies(""))
-        assertFalse(CookEngine.occupies(CookEngine.DONE))
-        assertFalse(CookEngine.occupies(CookEngine.STOPPED))
-        for (p in listOf(CookEngine.COOKING, CookEngine.ADD, CookEngine.HAND, CookEngine.COUNTDOWN, CookEngine.PAUSED, CookEngine.TIMER))
-            assertTrue(p, CookEngine.occupies(p))
-    }
-
     // ------------------------------------------------ audit du 28/12 : accords par étape, retenue, délais
 
     /**
@@ -768,6 +903,15 @@ class CookEngineTest {
         assertEquals(app.toque.core.protocol.Mcc.levelForCelsius(37), set.temperatureLevel)
         // Le Connect, lui, n'a pas de cran 40 : la règle d'avant (cran du dessous) reste la sienne.
         assertNull(manual(30, 1, 40).toJob("t")!!.phases.first().setting.smartTemperatureLevel)
+    }
+
+    /** Relecture du 29/12 : une recette arrêtée restée à l'écran ne retient plus la synchro de nuit. */
+    @Test fun aStoppedRecipeDoesNotHoldTheNightSync() {
+        assertFalse(CookEngine.occupies(""))
+        assertFalse(CookEngine.occupies(CookEngine.DONE))
+        assertFalse(CookEngine.occupies(CookEngine.STOPPED))
+        for (p in listOf(CookEngine.COOKING, CookEngine.ADD, CookEngine.HAND, CookEngine.COUNTDOWN, CookEngine.PAUSED, CookEngine.TIMER))
+            assertTrue(p, CookEngine.occupies(p))
     }
 
     /** Relecture du 29/12 : le pas-à-pas de l'écran du robot affiche le degré que la base exécutera. */
