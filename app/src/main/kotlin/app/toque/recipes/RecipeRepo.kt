@@ -1,5 +1,6 @@
 package app.toque.recipes
 
+import app.toque.DataAlerts
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
@@ -11,6 +12,7 @@ import app.toque.core.cook.CookPlan
 import app.toque.core.cook.StepAnalysis
 import app.toque.core.cook.StepDoses
 import app.toque.core.i18n.I18n
+import app.toque.core.i18n.tr
 import app.toque.core.json.Json
 import app.toque.core.recipes.Recipe
 import app.toque.core.recipes.RecipeCleaner
@@ -188,11 +190,23 @@ class RecipeRepo(private val context: Context, private val prefs: Prefs = Prefs(
         return when (val r = safe.read(userFile) { RecipeCodec.decodeFile(String(it, Charsets.UTF_8), RecipeSource.USER) }) {
             is app.toque.core.io.SafeFile.Loaded.Ok -> {
                 val (list, bad) = r.value
-                if (r.fromBackup) log("recettes créées : fichier abîmé mis de côté, version précédente relue")
-                if (bad > 0) { safe.keepCopy(if (r.fromBackup) safe.backupOf(userFile) else userFile); log("recettes créées : $bad illisibles, copie gardée") }
+                if (r.fromBackup) {
+                    log("recettes créées : fichier abîmé mis de côté, version précédente relue")
+                    DataAlerts.add(tr("Le fichier de tes recettes créées était abîmé : il a été mis de côté et la version précédente a été relue. Les dernières modifications peuvent manquer."))
+                }
+                if (bad > 0) {
+                    safe.keepCopy(if (r.fromBackup) safe.backupOf(userFile) else userFile)
+                    log("recettes créées : $bad illisibles, copie gardée")
+                    DataAlerts.add(tr("%d recettes créées étaient illisibles : elles n'apparaissent pas, une copie du fichier a été gardée sur le robot.", bad))
+                }
                 list
             }
-            is app.toque.core.io.SafeFile.Loaded.Broken -> { log("recettes créées illisibles, fichier mis de côté : ${r.cause}"); emptyList() }
+            is app.toque.core.io.SafeFile.Loaded.Broken -> {
+                log("recettes créées illisibles, fichier mis de côté : ${r.cause}")
+                // la liste vide n'est plus silencieuse : le propriétaire saura qu'une copie existe
+                DataAlerts.add(tr("Tes recettes créées sont illisibles : le fichier a été mis de côté sur le robot (copie .bad), rien n'a été effacé. Ne crée pas de nouvelle recette avant de l'avoir fait récupérer."))
+                emptyList()
+            }
             app.toque.core.io.SafeFile.Loaded.Missing -> emptyList()
         }
     }

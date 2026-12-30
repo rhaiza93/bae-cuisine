@@ -209,16 +209,20 @@ fun Map<String, Any?>.str(key: String): String? = when (val v = this[key]) {
     is Number, is Boolean -> v.toString()
     else -> null
 }
+// NaN/Infinity (lus d'un fichier ou envoyés par un téléphone) ne sont pas des nombres utilisables :
+// ils traversaient les bornes (coerceIn laisse passer NaN) et arrivaient au moteur (audit COOK-M3).
 fun Map<String, Any?>.int(key: String): Int? = when (val v = this[key]) {
+    is Double -> if (v.isFinite()) v.toInt() else null
+    is Float -> if (v.isFinite()) v.toInt() else null
     is Number -> v.toInt()
-    is String -> v.trim().toIntOrNull() ?: v.trim().replace(',', '.').toDoubleOrNull()?.toInt()
+    is String -> v.trim().toIntOrNull() ?: v.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }?.toInt()
     else -> null
 }
 fun Map<String, Any?>.double(key: String): Double? = when (val v = this[key]) {
     is Number -> v.toDouble()
     is String -> v.trim().replace(',', '.').toDoubleOrNull()
     else -> null
-}
+}?.takeIf { it.isFinite() }
 
 fun Map<String, Any?>.bool(key: String): Boolean? = when (val v = this[key]) {
     is Boolean -> v

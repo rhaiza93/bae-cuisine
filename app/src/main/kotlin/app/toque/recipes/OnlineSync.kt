@@ -7,6 +7,7 @@ import app.toque.Logbook
 import app.toque.Prefs
 import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
+import app.toque.core.io.SafeFile
 import app.toque.core.json.Json
 import app.toque.core.json.obj
 import app.toque.core.json.str
@@ -53,6 +54,7 @@ class OnlineSync(private val context: Context, private val prefs: Prefs, private
         val language = McOnline.languageFor(I18n.code)
         val stored = readIndex()
         val index = if (stored.first == language) HashMap(stored.second) else HashMap()
+        refusals = stored.third
 
         // 1. Liste complète (résumés).
         progress(tr("Liste des recettes…"))
@@ -131,10 +133,21 @@ class OnlineSync(private val context: Context, private val prefs: Prefs, private
         val listed = entries.map { McOnline.toqueId(it.apiId) }.toHashSet()
         val synced = index.keys.mapNotNull { it.toLongOrNull() }.map { McOnline.toqueId(it) }.toHashSet()
         val keep = HashSet(listed)
-        for (id in repo.ids()) if (id !in synced) keep += id
-        repo.removeAllExcept(keep, rebuild = false)
-        val kept = entries.map { it.apiId.toString() }.toHashSet()
-        index.keys.retainAll(kept)
+        val ids = repo.ids()
+        for (id in ids) if (id !in synced) keep += id
+        val missing = ids.filterTo(HashSet()) { it !in keep }
+        var held = 0
+        if (SyncGuard.mayRemove(synced.size, missing.size, missing, refusals)) {
+            refusals = SyncGuard.Refusals()
+            repo.removeAllExcept(keep, rebuild = false)
+            val kept = entries.map { it.apiId.toString() }.toHashSet()
+            index.keys.retainAll(kept)
+        } else {
+            // liste du site peut-être incomplète : on garde tout ; la même liste revue aux synchros suivantes passera
+            refusals = refusals.next(missing)
+            held = missing.size
+            log.write("synchro", "${missing.size} recettes sur ${synced.size} absentes de la liste du site : suppression reportée (${refusals.count}/${SyncGuard.CONFIRMATIONS})")
+        }
         // nouveautés expirées (30 jours) ou retirées du site : oubliées
         val now = System.currentTimeMillis()
         repo.news.update { n -> n.purged(now) { it in keep } }
@@ -148,7 +161,8 @@ class OnlineSync(private val context: Context, private val prefs: Prefs, private
         baePhotos(progress)   // puis celles des recettes Bae
 
         val n = repo.count
-        val note = if (failures > 0) " " + tr("(%d en échec, réessayées à la prochaine synchro)", failures) else ""
+        var note = if (failures > 0) " " + tr("(%d en échec, réessayées à la prochaine synchro)", failures) else ""
+        if (held > 0) note += " " + tr("(%d recettes absentes de la liste du site, gardées par prudence)", held)
         return LidlSync.Report(true, tr("%d recettes Lidl à jour", n) + note, n)
     }
 
@@ -283,19 +297,22 @@ class OnlineSync(private val context: Context, private val prefs: Prefs, private
         }
     }
 
-    private fun readIndex(): Pair<String, Map<String, String>> = try {
-        val m = Json.parse(indexFile.readText()).obj()
-        val ids = m["recipes"].obj().mapValues { (_, v) -> v?.toString().orEmpty() }
-        (m.str("language").orEmpty()) to ids
-    } catch (_: Exception) {
-        "" to emptyMap()
+    /** Suppressions refusées de suite par [SyncGuard], gardées dans l'index entre deux synchros. */
+    private var refusals = SyncGuard.Refusals()
+
+    private fun readIndex(): Triple<String, Map<String, String>, SyncGuard.Refusals> {
+        val r = SafeFile.read(indexFile) { b ->
+            val m = Json.parse(String(b, Charsets.UTF_8)) as? Map<*, *> ?: throw IllegalArgumentException("pas un objet JSON")
+            val o = m.obj()
+            Triple(o.str("language").orEmpty(), o["recipes"].obj().mapValues { (_, v) -> v?.toString().orEmpty() },
+                SyncGuard.Refusals.fromMap(o["refusals"] as? Map<*, *>))
+        }
+        return (r as? SafeFile.Loaded.Ok)?.value ?: Triple("", emptyMap(), SyncGuard.Refusals())
     }
 
     private fun writeIndex(language: String, index: Map<String, String>) {
         try {
-            val tmp = File(indexFile.path + ".part")
-            tmp.writeText(Json.write(linkedMapOf("language" to language, "recipes" to index)))
-            tmp.renameTo(indexFile)
+            SafeFile.writeText(indexFile, Json.write(linkedMapOf("language" to language, "recipes" to index, "refusals" to refusals.toMap())))
         } catch (e: Exception) {
             log.write("synchro", "index non enregistré : $e")
         }

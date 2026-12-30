@@ -21,6 +21,7 @@ import app.toque.Sessions
 import app.toque.Prefs
 import app.toque.R
 import app.toque.ToqueApp
+import app.toque.DataAlerts
 import app.toque.core.cook.CookEngine
 import app.toque.core.cook.StepAnalysis
 import app.toque.core.i18n.I18n
@@ -203,6 +204,8 @@ class MainActivity : Activity() {
         askStart()
         started = true
         offerUpdate()
+        DataAlerts.onAlert = dataAlert
+        main.postDelayed(dataAlert, 1_500)
     }
 
     override fun onResume() {
@@ -227,6 +230,8 @@ class MainActivity : Activity() {
         topBar.stopClock()
         started = false
         main.removeCallbacks(updateWatch)
+        if (DataAlerts.onAlert === dataAlert) DataAlerts.onAlert = null
+        main.removeCallbacks(dataAlert)
         super.onStop()
     }
 
@@ -668,6 +673,18 @@ class MainActivity : Activity() {
     private var updateCardId = ""
     private var started = false
     private val updateWatch = Runnable { offerUpdate() }
+
+    /** Données mises de côté : dites une fois à l'écran (pas seulement au journal), jamais par-dessus une autre fenêtre. */
+    private val dataAlert = object : Runnable {
+        override fun run() {
+            if (Looper.myLooper() != Looper.getMainLooper()) { main.post(this); return }
+            if (isFinishing || !started) return
+            if (overlay.visibility == View.VISIBLE) { main.removeCallbacks(this); main.postDelayed(this, 5_000); return }
+            val msgs = DataAlerts.drain()
+            if (msgs.isEmpty()) return
+            confirm(tr("Données mises de côté"), msgs.joinToString("\n\n"), tr("OK"), tr("Fermer"), icon = Icon.Kind.WARNING) {}
+        }
+    }
 
     private fun updateCardShown() = updateCard != null && overlay.visibility == View.VISIBLE && overlay.getChildAt(0) === updateCard
 
