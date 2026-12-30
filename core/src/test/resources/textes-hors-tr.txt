@@ -1,0 +1,8 @@
+# fichier<TAB>texte : textes affichés hors tr(), à faire passer par tr() puis retirer d'ici
+Chrome.kt	OK
+Chrome.kt	Turbo
+Chrome.kt	${Mcc.celsiusForLevel(s.jobTempLevel)} °C
+Rail.kt	Bae
+ScaleScreen.kt	g
+ScaleScreen.kt	+$g g
+ToolScreens.kt	TX 

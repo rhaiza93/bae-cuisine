@@ -150,4 +150,57 @@ class I18nTest {
         assertEquals("Einstellungen", tr("Réglages"))
         assertEquals("Recettes", tr("Recettes"))
     }
+
+    /**
+     * Textes affichés sur l'écran du robot sans passer par tr(). Les anciens sont listés dans
+     * src/test/resources/textes-hors-tr.txt (à vider peu à peu) ; un nouveau fait échouer le test, et un texte
+     * corrigé doit être retiré de la liste. Repérés : premier argument texte de toast(), confirm(), Ui.text(),
+     * Ui.button(), Ui.chip(), Ui.toggleChip(), setText(), affectations `.text = "…"` et `override val title = "…"`.
+     */
+    @Test fun noNewScreenTextOutsideTr() {
+        val found = screenTextsOutsideTr()
+        File("build").mkdirs()
+        File("build/textes-hors-tr.txt").writeText(found.joinToString("\n", postfix = "\n"))
+        val known = File(knownOutsideTr).readLines().filter { it.isNotBlank() && !it.startsWith("#") }.toSet()
+        val added = found.filter { it !in known }
+        assertEquals("Textes affichés hors tr() : les passer par tr(\"…\") et ajouter leur traduction dans en.json " +
+            "(fichier<TAB>texte) :\n" + added.joinToString("\n"), 0, added.size)
+        val fixed = known.filter { it !in found }
+        assertEquals("Textes déjà traduits ou disparus : les retirer de $knownOutsideTr :\n" + fixed.joinToString("\n"), 0, fixed.size)
+    }
+
+    private val knownOutsideTr = "src/test/resources/textes-hors-tr.txt"
+    private val shownText = Regex("""(?:\b(?:toast|confirm|setText)\(\s*|\bUi\.(?:text|button|chip|toggleChip)\(\s*\w+\s*,\s*|\.text\s*=\s*|\boverride val title(?:\s*:\s*String)?\s*=\s*)"""")
+
+    /** « Fichier.kt<TAB>texte brut » pour chaque texte repéré dans l'interface du robot (app/…/ui). */
+    private fun screenTextsOutsideTr(): List<String> {
+        val ui = File("../app/src/main/kotlin/app/toque/ui")
+        assertTrue("dossier introuvable : ${ui.absolutePath}", ui.isDirectory)
+        val out = ArrayList<String>()
+        ui.walk().filter { it.extension == "kt" }.sortedBy { it.path }.forEach { f ->
+            val src = f.readText()
+            for (m in shownText.findAll(src)) {
+                val (raw, _) = literal(src, m.range.last)
+                // gabarits retirés (${…}, $nom) : seul le texte écrit en dur compte
+                val plain = raw.replace(Regex("""\$\{[^}]*\}?"""), "").replace(Regex("""\$\w+"""), "")
+                if (plain.any { it.isLetter() }) out += f.name + "\t" + raw
+            }
+        }
+        return out.distinct()
+    }
+
+    /** Un fichier de langue mal formé ne fait jamais planter un message (la boucle moteur en construit). */
+    @Test fun badTranslationFallsBackToFrench() {
+        I18n.install(listOf(Language("xx", "Test", mapOf("Liaison interrompue : %s" to "Link lost: %d"))))
+        I18n.select("xx")
+        assertEquals("Liaison interrompue : câble", tr("Liaison interrompue : %s", "câble"))
+    }
+
+    /** À la lecture, une traduction dont les paramètres ne correspondent pas est écartée. */
+    @Test fun parseDropsTranslationsWithOtherPlaceholders() {
+        val l = I18n.parse("xx", """{"_name":"Test","A %s":"B %d","C %d":"D %d","E %s %d":"F %d"}""")
+        assertEquals(null, l.texts["A %s"])
+        assertEquals("D %d", l.texts["C %d"])
+        assertEquals(null, l.texts["E %s %d"])
+    }
 }
