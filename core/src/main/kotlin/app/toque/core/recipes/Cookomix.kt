@@ -105,16 +105,45 @@ object Cookomix {
      * « Turbo », « pétrir 2 min ») : même lecture que l'appli téléphone (parseSetting dans app.js), ramené dans les
      * limites du robot. null : étape à la main (four, « préchauffer à 180 °C »…).
      */
+    private val OVEN = Regex("""\b(four|enfourn\w*|prechauff\w*)\b""")
+    // « 1 h 30 min », « 1 h 30 », « 0,5 h » ; pas « 1 h 90 °C » (90 est la température), pas le « 5 h » de « 0,5 h »
+    private val HOURS = Regex("""(?<![\d,.])(\d+)(?:[,.](\d+))?\s*(?:heures?|h)(?![a-z])(?:\s*(\d{1,2})(?!\d)(?!\s*°|\s*degres?)(?!\s*(?:s|sec|secondes?)\b)(?:\s*(?:min|minutes|mn)\b)?)?""")
+    private val MINUTES = Regex("""(?<![\d,.])(\d+(?:[.,]\d+)?)\s*(min|minutes|mn)\b""")
+    private val SECONDS = Regex("""(?<![\d,.])(\d+)\s*(s|sec|secondes?)\b""")
+    private val TEMP = Regex("""(\d{2,3})\s*(?:°|degres?\b)""")
+    private val SPEED = Regex("""vitesse\s*(\d+)""")
+    private val TURBO = Regex("""turbo""")
+    private val NO_TURBO = Regex("""\b(sans|pas|jamais)\s+(\w+\s+){0,2}turbo""")
+
     fun setting(text: String): StepMachine? {
         val t = java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("""\p{M}+"""), "")
-        val mn = Regex("""(\d+(?:[.,]\d+)?)\s*(min|minutes|mn)\b""").find(t)
-        val sc = Regex("""(\d+)\s*(s|sec|secondes?)\b""").find(t)
-        // heures aussi (« Mijoter 1 h 30/90°C/vitesse 1 ») : ignorées, le plat restait sous-cuit (audit de merme01)
-        val hr = Regex("""(?<![\d.,])(\d+(?:[.,]\d+)?)\s*(h|heures?)(?![a-z])""").find(t)
-        val seconds = (hr?.let { Math.round(it.groupValues[1].replace(',', '.').toDouble() * 3600).toInt() } ?: 0) + (mn?.let { Math.round(it.groupValues[1].replace(',', '.').toDouble() * 60).toInt() } ?: 0) + (sc?.groupValues?.get(1)?.toInt() ?: 0)
-        val temp = Regex("""(\d{2,3})\s*°""").find(t)?.groupValues?.get(1)?.toInt()
-        val sp = Regex("""vitesse\s*(\d+)""").find(t)?.groupValues?.get(1)?.toInt()
-        if (Regex("""turbo""").containsMatchIn(t)) return StepMachine(StepProgram.TURBO, pulses = (if (seconds > 0) seconds else 2).coerceIn(1, 10))
+        // four : jamais un réglage du robot, même à basse température (« Enfourner 25 min à 120° »)
+        if (OVEN.containsMatchIn(t)) return null
+        // plusieurs réglages dans l'étape (« 5 sec/vitesse 7, puis 3 min/100°C/vitesse 1 ») : rien de fusionné, à la main
+        if (SPEED.findAll(t).count() > 1 || TEMP.findAll(t).count() > 1) return null
+        val hr = HOURS.find(t)
+        // la correspondance des heures est effacée (mêmes positions) pour lire le reste
+        val rest = if (hr == null) t else t.replaceRange(hr.range, " ".repeat(hr.value.length))
+        val mins = MINUTES.findAll(rest).toList()
+        val secs = SECONDS.findAll(rest).toList()
+        // « reposer 4 h, puis cuire 10 min » : des durées séparées ne s'additionnent jamais, étape à la main
+        if (mins.size > 1 || secs.size > 1 || (hr != null && (mins.isNotEmpty() || secs.isNotEmpty()))) return null
+        val mn = mins.firstOrNull()
+        val sc = secs.firstOrNull()
+        // les secondes ne comptent qu'accolées aux minutes (« 5 min 30 sec »)
+        if (mn != null && sc != null && (sc.range.first <= mn.range.last || rest.substring(mn.range.last + 1, sc.range.first).isNotBlank())) return null
+        val max = 24 * 3600L
+        // texte hostile (nombres géants) : borné avant toute multiplication, jamais d'exception
+        val hourSec = hr?.let {
+            val h = "${it.groupValues[1]}.${it.groupValues[2].ifEmpty { "0" }}".toDoubleOrNull() ?: return null
+            Math.round(minOf(h, 24.0) * 3600) + (it.groupValues[3].toLongOrNull() ?: 0) * 60
+        } ?: 0
+        val minSec = mn?.let { Math.round(minOf(it.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return null, 24.0 * 60) * 60) } ?: 0
+        val secSec = sc?.let { (it.groupValues[1].toLongOrNull() ?: return null).coerceAtMost(max) } ?: 0
+        val seconds = (hourSec + minSec + secSec).coerceIn(0, max).toInt()
+        val temp = TEMP.find(t)?.groupValues?.get(1)?.toInt()
+        val sp = SPEED.find(t)?.groupValues?.get(1)?.toIntOrNull()
+        if (TURBO.containsMatchIn(t.replace(NO_TURBO, " "))) return StepMachine(StepProgram.TURBO, pulses = (if (seconds > 0) seconds else 2).coerceIn(1, 10))
         if (Regex("""petri|malax""").containsMatchIn(t) && seconds > 0) return StepMachine(StepProgram.KNEAD, seconds.coerceAtMost(120))
         if (Regex("""vapeur|varoma""").containsMatchIn(t) && seconds > 0) return StepMachine(StepProgram.STEAM, seconds.coerceAtMost(99 * 60))
         if (seconds == 0 || (sp == null && temp == null)) return null

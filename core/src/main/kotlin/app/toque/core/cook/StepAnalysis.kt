@@ -64,9 +64,10 @@ object StepAnalysis {
         "feuilles", "feuille", "branche", "pincee", "bouquet", "bouquets", "poignee", "tranches", "tiges", "sachet", "morceaux", "liquide", "froid", "froide",
         "bien", "petit", "petits", "petite", "grosse", "gros", "rouge", "rouges", "vert", "verte", "verts", "blanc", "blanche", "noir", "noire", "concassees",
         "concasse", "seche", "seches", "nature", "fondu", "facultatif", "extrait")
-    // « 1,5 h » vaut 90 min (et non « 5 h ») ; « 5 hachées » n'est pas une durée (audit de merme01)
-    private val H_RE = Regex("""(?<![\d.,])(\d+(?:[.,]\d+)?)\s*(?:h|heures?)(?![a-z])\s*(\d+)?""")
-    private val MIN_RE = Regex("""(\d+)\s*(?:a\s*\d+\s*)?min""")
+    // « 1 h 30 », « 1h30 », « 1 heure 30 », « 1,5 h » ; pas « 2 hauts de cuisse » (lettre après le « h »)
+    private val H_RE = Regex("""(?<![\d,.])(\d+)(?:[,.](\d+))?\s*(?:heures?|h)(?![a-z])(?:\s*(\d{1,2})(?!\d))?""")
+    // « 20 min », « 20 minutes », « 10 à 15 min » ; pas « 3 minces tranches »
+    private val MIN_RE = Regex("""(?<![\d,.])(\d+)\s*(?:a\s*\d+\s*)?min(?:utes?)?(?![a-z])""")
     private val H_CTX = Regex("(laisser|reposer|lever|refrigerer|reserver|four|cuire)")
     private val MIN_CTX = Regex("(laisser|reposer|lever|refrigerer|reserver|four|cuire|couvrir)")
     private val SPLIT = Regex("[^a-z]+")
@@ -79,10 +80,19 @@ object StepAnalysis {
         return out.toList()
     }
 
-    fun minutesIn(text: String): Int {
-        val t = Norm.of(text)
-        H_RE.find(t)?.let { m -> if (H_CTX.containsMatchIn(t)) return Math.round(m.groupValues[1].replace(',', '.').toDouble() * 60).toInt() + (m.groupValues[2].toIntOrNull() ?: 0) }
-        MIN_RE.find(t)?.let { m -> if (MIN_CTX.containsMatchIn(t)) return m.groupValues[1].toInt() }
+    /** Minuteur le plus long proposé (marinade, levée d'une nuit) : au-delà, le texte est absurde. */
+    const val MAX_TIMER_MINUTES = 48 * 60
+
+    fun minutesIn(text: String): Int = readMinutes(Norm.of(text)).coerceIn(0, MAX_TIMER_MINUTES)
+
+    private fun readMinutes(t: String): Int {
+        H_RE.find(t)?.let { m ->
+            if (H_CTX.containsMatchIn(t)) {
+                val hours = "${m.groupValues[1]}.${m.groupValues[2].ifEmpty { "0" }}".toDoubleOrNull() ?: return 0
+                return (Math.round(hours * 60) + (m.groupValues[3].toLongOrNull() ?: 0)).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            }
+        }
+        MIN_RE.find(t)?.let { m -> if (MIN_CTX.containsMatchIn(t)) return m.groupValues[1].toIntOrNull() ?: Int.MAX_VALUE }
         return 0
     }
 
