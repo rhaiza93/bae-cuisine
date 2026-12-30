@@ -225,8 +225,12 @@ judge the bowl by what was cooked, never by a figure: the phone page still shows
 
 If you were asked to change Bae rather than install it: `core/` is pure Kotlin (no Android) and
 holds the protocol, the safety rules, the controller and the recipe parsing; `app/` is the Android
-app (minSdk 23, no AndroidX, views built in code). Run `gradlew :core:test` (unit tests, including a
-check that every interface text has an English translation in `app/src/main/assets/lang/en.json`)
-and `gradlew :app:assembleRelease`. Interface texts are written in French and wrapped in `tr(...)`.
+app (minSdk 23, no AndroidX, views built in code). Before handing over a change, run the local check:
+`powershell -NoProfile -ExecutionPolicy Bypass -File tools\verifier.ps1`. It needs a JDK 17 (`JAVA_HOME`, or
+`%USERPROFILE%\Android\jdk-17*`) and runs `:core:test` (including a check that every interface text has an English
+translation in `app/src/main/assets/lang/en.json`), `:app:testDebugUnitTest`, `:app:lintDebug`, `:app:assembleRelease`,
+`node --check` on every `.js`, `sh -n` on the shell scripts of `tools/` (when Git Bash's `sh` is there) and every
+`tools/**/*.tests.ps1`. It ends with `VÉRIFICATION RÉUSSIE` (exit 0) or lists what failed (exit 1); `-SansLint` skips
+lint, `-ToutRelancer` adds `--rerun-tasks`. Interface texts are written in French and wrapped in `tr(...)`.
 Motor safety rules live in `core/.../machine/Safety.kt` and are enforced by `MachineController`:
 keep them strict, and add a test in `ControllerTest` for any behaviour change.
