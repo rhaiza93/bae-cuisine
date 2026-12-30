@@ -306,14 +306,14 @@ class MainActivity : Activity() {
                     val e2 = WebControl.cook(s.recipeId, false, at, left, s.scale, reviewed = prints)
                     when {
                         e2 == null -> push(RunScreen(this))
-                        "mixage chaud" in e2 -> confirm(tr("Mixage chaud"), tr("Cette recette mixe un contenu chaud : gobelet en place, garde tes distances."), tr("D'accord"), icon = Icon.Kind.THERMO) {
+                        CookEngine.isConsentPrompt(e2) -> confirm(tr("Mixage chaud"), tr("Cette recette mixe un contenu chaud : gobelet en place, garde tes distances."), tr("D'accord"), icon = Icon.Kind.THERMO) {
                             val e3 = WebControl.cook(s.recipeId, true, at, left, s.scale, reviewed = prints)
                             if (e3 == null) push(RunScreen(this)) else toast(e3, Ui.WARN)
                         }
                         else -> toast(e2, Ui.WARN)
                     }
                 }
-                err == tr("Autorise le mixage chaud pour lancer cette recette.") || "mixage chaud" in err -> confirm(tr("Mixage chaud"), tr("Cette recette mixe un contenu chaud : gobelet en place, garde tes distances."), tr("D'accord"), icon = Icon.Kind.THERMO) {
+                CookEngine.isConsentPrompt(err) -> confirm(tr("Mixage chaud"), tr("Cette recette mixe un contenu chaud : gobelet en place, garde tes distances."), tr("D'accord"), icon = Icon.Kind.THERMO) {
                     val e2 = WebControl.cook(s.recipeId, true, at, left, s.scale)
                     if (e2 == null) push(RunScreen(this)) else toast(e2, Ui.WARN)
                 }

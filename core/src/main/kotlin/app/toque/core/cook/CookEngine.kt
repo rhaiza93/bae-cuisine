@@ -739,6 +739,13 @@ class CookEngine(
         val turboConsentPrompt: String get() = tr("Autorise le Turbo sur un bol peut-être chaud pour lancer cette recette.")
         val bothConsentPrompt: String get() = tr("Autorise le mixage chaud et le Turbo sur un bol peut-être chaud pour lancer cette recette.")
 
+        /**
+         * [refusal] est-il une demande d'accord de [start] ? Comparé aux trois demandes dans la langue du moment,
+         * jamais à un mot français : l'interface propose alors l'accord au lieu d'un message sans issue.
+         */
+        fun isConsentPrompt(refusal: String?): Boolean =
+            refusal != null && (refusal == blendConsentPrompt || refusal == turboConsentPrompt || refusal == bothConsentPrompt)
+
         /** La demande d'accord qui correspond aux gestes que cette recette contient réellement. */
         fun consentPrompt(plan: CookPlan): String {
             val turbo = plan.steps.any { it.machine?.program == StepProgram.TURBO }
