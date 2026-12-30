@@ -36,7 +36,10 @@ android {
             signingConfig = signingConfigs.getByName("toque")
         }
         release {
-            isMinifyEnabled = false
+            // R8 non activé tant qu'il n'a pas été essayé sur un robot (Android 6). Essai sans rien modifier :
+            // gradlew :app:assembleRelease -Pbae.r8=true (APK à ne pas diffuser avant l'essai)
+            isMinifyEnabled = project.findProperty("bae.r8") == "true"
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("toque")
         }
     }

@@ -64,7 +64,6 @@ object Ui {
     const val ACCENT = 0xFFFF7A2F.toInt()
     const val ACCENT_BG = 0xFF2A1A10.toInt()
     const val ON_ACCENT = 0xFF1A0C04.toInt()
-    const val ACCENT_DIM = 0x33FF7A2F
     const val COOL = 0xFF5CC0E8.toInt()
     const val OK = 0xFF5FB97A.toInt()
     const val WARN = 0xFFF2B544.toInt()
@@ -155,16 +154,6 @@ object Ui {
 
     const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
     const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
-
-    fun pad(v: View, all: Int): View {
-        v.setPadding(u(all), u(all), u(all), u(all))
-        return v
-    }
-
-    fun pad(v: View, h: Int, vert: Int): View {
-        v.setPadding(u(h), u(vert), u(h), u(vert))
-        return v
-    }
 
     fun scroll(c: Context, child: View): ScrollView = TapScrollView(c).apply {
         isFillViewport = true

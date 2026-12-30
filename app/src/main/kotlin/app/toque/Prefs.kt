@@ -354,12 +354,6 @@ class Prefs(context: Context) {
             p.edit().putBoolean("welcomeDone", v).commit()
         }
 
-    var builtinVersion: Int
-        get() = p.getInt("builtinVersion", 0)
-        set(v) {
-            p.edit().putInt("builtinVersion", v).commit()
-        }
-
     /** Recette guidée en cours (id + étape), pour reprendre après un redémarrage. */
     var guidedRecipe: String
         get() = p.getString("guidedRecipe", "") ?: ""

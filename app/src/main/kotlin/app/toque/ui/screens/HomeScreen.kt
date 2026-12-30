@@ -39,14 +39,6 @@ class HomeScreen(a: MainActivity) : Screen(a) {
     private var nextId: String? = null
     private var shown: List<SearchIndex.Entry>? = null
     private var unsub: (() -> Unit)? = null
-    private val tick = object : Runnable {
-        override fun run() {
-            refreshState()
-            a.refreshTitle()
-            view.postDelayed(this, 10_000)
-        }
-    }
-
     // rangée du bas : nouveautés Lidl (s'il y en a) ou cuisines du monde, au choix par l'en-tête
     private lateinit var newsTitle: TextView
     private lateinit var worldTitle: TextView
@@ -248,6 +240,17 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         }
     }
 
+    // titre du repas prévu, gardé tant que l'index et le repas ne changent pas : refreshState() suit chaque instantané
+    // machine, et l'index a près de 3 000 entrées
+    private var mealKey: Pair<SearchIndex, String>? = null
+    private var mealName: String? = null
+
+    private fun mealTitle(id: String): String? {
+        val key = a.app.recipes.index to id
+        if (mealKey != key) { mealName = key.first.entries.firstOrNull { it.id == id }?.title; mealKey = key }
+        return mealName
+    }
+
     /** Carte du bas : recette en cours, prochain rappel, repas prévu, sinon état du robot. */
     private fun refreshState() {
         val s = a.snapshot
@@ -255,8 +258,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         val rem = store?.nextReminder()?.takeIf { it.first - System.currentTimeMillis() < 12 * 3_600_000L }
         val day = (Calendar.getInstance().get(Calendar.DAY_OF_WEEK) + 5) % 7   // lundi = 0
         val mealId = store?.mealOfDay(day)
-        val entries = a.app.recipes.index.entries
-        val meal = mealId?.let { id -> entries.firstOrNull { it.id == id }?.title }
+        val meal = mealId?.let { mealTitle(it) }
         val started = a.app.sessions.all()
         val guided = started.firstOrNull()
         nextId = rem?.third?.takeIf { it.isNotEmpty() } ?: mealId
@@ -280,13 +282,15 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         refresh()
         refreshState()
         unsub = a.app.recipes.onChange { refresh() }
-        view.removeCallbacks(tick)
-        view.postDelayed(tick, 10_000)
+        startTicking(10_000) {
+            refreshState()
+            a.refreshTitle()
+        }
     }
 
     override fun onHide() {
         unsub?.invoke()
-        view.removeCallbacks(tick)
+        stopTicking()
     }
 
     override fun onSnapshot(s: Snapshot) {

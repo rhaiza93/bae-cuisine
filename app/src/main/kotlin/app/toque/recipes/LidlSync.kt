@@ -71,51 +71,6 @@ class LidlSync(private val context: Context, private val prefs: Prefs, private v
     private val dbPath: String get() = "/data/data/$pkg/databases/Recipes"
     private val imagesPath: String get() = "/data/data/$pkg/files/recipe_images"
 
-    private fun dbStamp(): String = su("ls -l $dbPath ${dbPath}-journal ${dbPath}-wal 2>/dev/null").out.trim()
-
-    /**
-     * Synchro complète : déclenche l'import de l'appli d'origine, attend que sa base change
-     * (jusqu'à [maxWaitMs]), puis copie les recettes dans Toque.
-     */
-    fun sync(maxWaitMs: Long = 8 * 60_000L, progress: (String) -> Unit = {}): Report {
-        importing = true
-        try {
-            return syncNow(maxWaitMs, progress)
-        } finally {
-            importing = false
-        }
-    }
-
-    private fun syncNow(maxWaitMs: Long, progress: (String) -> Unit): Report {
-        if (!RootShell.available()) return finish(Report(false, tr("Accès root indisponible")))
-        if (!installed()) return finish(Report(false, tr("Appli d'origine introuvable (%s)", pkg)))
-        val comp = components()
-        if (comp.hardwareService != null) setVendorHardware(false)
-        val before = dbStamp()
-        progress(tr("Synchronisation avec les serveurs Lidl…"))
-        var started = false
-        if (comp.importService != null) started = su("am startservice -n $pkg/${comp.importService}").ok
-        if (!started) log.write("synchro", "service d'import introuvable ou refusé")
-        val end = System.currentTimeMillis() + maxWaitMs
-        var last = before
-        var stableSince = 0L
-        var changed = false
-        while (System.currentTimeMillis() < end) {
-            sleep(5_000)
-            val now = dbStamp()
-            if (now != last) {
-                changed = true
-                last = now
-                stableSince = System.currentTimeMillis()
-                progress(tr("Réception des recettes…"))
-            } else if (changed && System.currentTimeMillis() - stableSince > 20_000) break
-        }
-        forceStop()
-        val report = importNow(progress)
-        val note = if (!changed) " " + tr("(aucune nouveauté reçue : si ça persiste, utilisez « Ouvrir l'appli d'origine »)") else ""
-        return finish(report.copy(message = report.message + note))
-    }
-
     /** Copie la base actuelle de l'appli d'origine (sans relancer sa synchro). */
     fun importNow(progress: (String) -> Unit = {}): Report {
         if (!RootShell.available()) return finish(Report(false, tr("Accès root indisponible")))
@@ -225,19 +180,11 @@ class LidlSync(private val context: Context, private val prefs: Prefs, private v
         } catch (_: Exception) {
         }
     }
-
-    private fun sleep(ms: Long) = try {
-        Thread.sleep(ms)
-    } catch (_: InterruptedException) {
-    }
 }
-
-/** Import en cours depuis l'appli d'origine : elle doit pouvoir tourner. */
-@Volatile private var importing = false
 
 /**
  * L'appli d'origine redémarre toute seule et prend près de la moitié du processeur : elle est refermée dès qu'elle
- * réapparaît, sauf quand on l'a ouverte exprès (Réglages › Avancé › Appli d'origine) ou pendant un import.
+ * réapparaît, sauf quand on l'a ouverte exprès (Réglages › Avancé › Appli d'origine).
  */
 object VendorGuard {
     fun start(app: ToqueApp) {
@@ -248,7 +195,7 @@ object VendorGuard {
                 wait = 45_000L
                 try {
                     val p = app.prefs
-                    if (p.mode != Prefs.Mode.HARDWARE || p.vendorSession || importing || !running(p.vendorPackage)) continue
+                    if (p.mode != Prefs.Mode.HARDWARE || p.vendorSession || !running(p.vendorPackage)) continue
                     val ok = RootShell.run("am force-stop " + p.vendorPackage, 8_000).ok
                     app.log.write("appli d'origine", if (ok) "refermée" else "impossible à refermer (accès root refusé)")
                     if (!ok) wait = 15 * 60_000L

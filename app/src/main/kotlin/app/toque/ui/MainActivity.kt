@@ -200,6 +200,8 @@ class MainActivity : Activity() {
         }
         unsubscribeEvents = app.machine.onEvent { e -> onMachineEvent(e) }
         topBar.startClock()
+        // les rafraîchissements de l'écran courant reprennent (suspendus dans onStop)
+        current?.resumeTicking()
         askStart()
         started = true
         offerUpdate()
@@ -225,6 +227,8 @@ class MainActivity : Activity() {
         unsubscribe?.invoke()
         unsubscribeEvents?.invoke()
         topBar.stopClock()
+        // plus de rafraîchissement pendant que l'appli d'origine ou les réglages Android sont devant
+        current?.pauseTicking()
         started = false
         main.removeCallbacks(updateWatch)
         super.onStop()
@@ -505,6 +509,12 @@ class MainActivity : Activity() {
 
     private val aliveMark = Runnable { HomeScreenSetting.markAlive(this) }
     private val healthyMark = Runnable { app.crashes.healthy() }
+
+    /** La tablette n'a qu'1 Go de RAM : le cache des photos rend sa place quand le système le demande. */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        ImageLoader.trim(level)
+    }
 
     override fun onPause() {
         knobDown = false

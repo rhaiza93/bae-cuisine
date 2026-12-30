@@ -1,5 +1,6 @@
 package app.toque.ui
 
+import android.content.ComponentCallbacks2
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Handler
@@ -62,9 +63,20 @@ object ImageLoader {
         val key = file.absolutePath + "@" + targetWidth
         cache.get(key)?.let { view.setImageBitmap(it); return }
         exec.execute {
+            // vignette déjà sortie de l'écran (défilement rapide) : la vue montre une autre photo, rien à décoder
+            if (view.tag != file.absolutePath) return@execute
             val bmp = decode(file, targetWidth) ?: return@execute
             cache.put(key, bmp)
             main.post { if (view.tag == file.absolutePath) view.setImageBitmap(bmp) }
+        }
+    }
+
+    /** Le système manque de mémoire (MainActivity.onTrimMemory) : le cache des photos rend sa place. */
+    fun trim(level: Int) {
+        when {
+            level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE -> cache.evictAll()
+            // RUNNING_LOW, RUNNING_CRITICAL, UI_HIDDEN, BACKGROUND : la moitié suffit, les vignettes se redécodent vite
+            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> cache.trimToSize(cache.maxSize() / 2)
         }
     }
 
