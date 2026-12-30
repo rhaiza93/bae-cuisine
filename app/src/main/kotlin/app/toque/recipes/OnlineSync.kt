@@ -50,7 +50,7 @@ class OnlineSync(private val context: Context, private val prefs: Prefs, private
     }
 
     private fun run(progress: (String) -> Unit): LidlSync.Report {
-        val language = McOnline.languageFor(I18n.code)
+        val language = McOnline.RECIPE_LANGUAGE   // toujours en français : les règles de lecture sont écrites pour lui
         val stored = readIndex()
         val index = if (stored.first == language) HashMap(stored.second) else HashMap()
 

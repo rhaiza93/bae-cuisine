@@ -1,6 +1,7 @@
 package app.toque.core.recipes
 
 import app.toque.core.i18n.tr
+import app.toque.core.i18n.trKey
 import app.toque.core.json.Json
 import app.toque.core.json.bool
 import app.toque.core.json.double
@@ -66,20 +67,25 @@ data class StepMachine(
     /** Ce réglage chauffe-t-il ? Même règle que [Setting.heated] (`Heating.heats`), sur le réglage machine qu'il deviendra. */
     val heats: Boolean get() = toSetting().heated
 
-    val summary: String
-        get() = when (program) {
-            StepProgram.TURBO -> if (pulses > 0) "Turbo × $pulses" else "Turbo"
-            StepProgram.KNEAD -> JobKind.KNEAD.label + " " + SafetyPolicy.formatDuration(seconds * 1000L)
-            StepProgram.STEAM -> JobKind.STEAM.label + " " + SafetyPolicy.formatDuration(seconds * 1000L)
-            StepProgram.TOAST -> JobKind.TOAST.label + " " + SafetyPolicy.formatDuration(seconds * 1000L)
-            StepProgram.MANUAL -> buildString {
-                append(SafetyPolicy.formatDuration(seconds * 1000L))
-                if (tempC > 0) append(" · ").append(Mcc.celsiusForLevel(temperatureLevel)).append(" °C")
-                append(" · ").append(tr("vitesse %d", speed))
-                if (reverse) append(" · ").append(tr("inverse"))
-                if (accessory == Accessory.WHISK) append(" · ").append(tr("fouet"))
-            }
+    /** Résumé dans la langue de l'interface (affichage). */
+    val summary: String get() = describe { tr(it) }
+
+    /** Même résumé en français : celui qu'on enregistre dans une recette (COOK-H2). */
+    val frenchSummary: String get() = describe { it }
+
+    private fun describe(t: (String) -> String): String = when (program) {
+        StepProgram.TURBO -> if (pulses > 0) "Turbo × $pulses" else "Turbo"
+        StepProgram.KNEAD -> t(JobKind.KNEAD.fr) + " " + SafetyPolicy.formatDuration(seconds * 1000L)
+        StepProgram.STEAM -> t(JobKind.STEAM.fr) + " " + SafetyPolicy.formatDuration(seconds * 1000L)
+        StepProgram.TOAST -> t(JobKind.TOAST.fr) + " " + SafetyPolicy.formatDuration(seconds * 1000L)
+        StepProgram.MANUAL -> buildString {
+            append(SafetyPolicy.formatDuration(seconds * 1000L))
+            if (tempC > 0) append(" · ").append(Mcc.celsiusForLevel(temperatureLevel)).append(" °C")
+            append(" · ").append(t(trKey("vitesse %d")).replace("%d", speed.toString()))
+            if (reverse) append(" · ").append(t(trKey("inverse")))
+            if (accessory == Accessory.WHISK) append(" · ").append(t(trKey("fouet")))
         }
+    }
 
     /**
      * Degré que [codec] exécutera pour cette étape : la consigne elle-même quand la base la tient (les 40 °C
@@ -132,7 +138,7 @@ data class StepMachine(
     fun violations(codec: BoardCodec = ConnectCodec): List<Violation> {
         // Turbo : pas de JobSpec (il se pilote à l'appui), on juge le réglage seul, base comprise.
         // L'écran ne montre que le premier motif : « Pas de Turbo avec le fouet » nomme le vrai
-        // problème, la limite de vitesse du fouet n'en étant que la conséquence.
+        // problème, la limite de vitesse du fouet n'en est que la conséquence.
         if (program == StepProgram.TURBO)
             return SafetyPolicy.checkSetting(Programs.turboSetting(), JobKind.TURBO, accessory, HeatState(), true, codec)
                 .sortedBy { if (it.code == "accessory_turbo") 0 else 1 }
@@ -158,8 +164,8 @@ data class Step(
     /** Réglage importé non vérifié : l'utilisateur doit le confirmer avant d'exécuter. */
     val needsReview: Boolean = false,
 ) {
-    /** Étape réduite à son réglage : rien à comparer au texte, le résumé dit déjà tout. */
-    val settingOnly: Boolean get() = machine != null && (text.isBlank() || text == machine.summary)
+    /** Étape réduite à son réglage (texte vide ou simple résumé, enregistré en français ou affiché dans la langue de l'interface). */
+    val settingOnly: Boolean get() = machine != null && (text.isBlank() || text == machine.summary || text == machine.frenchSummary)
 }
 
 data class Recipe(

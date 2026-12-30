@@ -1,6 +1,5 @@
 package app.toque.core.recipes
 
-import app.toque.core.i18n.tr
 import app.toque.core.json.Json
 import app.toque.core.json.bool
 import app.toque.core.json.double
@@ -36,7 +35,13 @@ object McOnline {
 
     fun toqueId(apiId: Long): String = ID_PREFIX + apiId
 
-    /** Langue des recettes d'après celle de l'interface (le français par défaut). */
+    /**
+     * Langue des recettes synchronisées : toujours le français. Les règles de lecture (arrêts « à toi »,
+     * fouet, ajouts…) sont écrites pour des textes français (COOK-H2).
+     */
+    const val RECIPE_LANGUAGE = "fr-FR"
+
+    /** Langue des avis d'après celle de l'interface (le français par défaut). */
     fun languageFor(uiCode: String): String = when (uiCode.substringBefore('-').lowercase()) {
         "fr" -> "fr-FR"
         "de" -> "de-DE"
@@ -111,7 +116,7 @@ object McOnline {
         val servingUnit = size.str("servingUnit")?.trim().orEmpty()
         val amount = size.int("amount") ?: 0
         if (amount > 0 && servingUnit.isNotEmpty() && !servingUnit.lowercase().startsWith("portion") &&
-            !servingUnit.lowercase().startsWith("pers")) notes += tr("Pour %d %s", amount, servingUnit)
+            !servingUnit.lowercase().startsWith("pers")) notes += "Pour $amount $servingUnit"   // en français, comme la recette (COOK-H2)
         plain(r.str("description"))?.let { notes += it }
         plain(r.str("hintsAndTips"))?.let { notes += it }
 
@@ -235,7 +240,7 @@ object McOnline {
                         if (label.isNotEmpty()) out += Step(label)
                         continue
                     }
-                    out += Step(label.ifEmpty { tr("Peser %d g", grams) }, weigh = Weigh(label.ifEmpty { name }.take(40), grams))
+                    out += Step(label.ifEmpty { "Peser $grams g" }, weigh = Weigh(label.ifEmpty { name }.take(40), grams))
                     continue
                 }
                 // le réglage complète souvent l'étape précédente (« Installer le fouet. » puis « Mode ») : on lit son texte
@@ -243,7 +248,7 @@ object McOnline {
                 val context = text.ifEmpty { out.lastOrNull()?.takeIf { it.machine == null }?.text ?: name }
                 val machine = machine(mode, st, ds.bool("reverse") ?: false, context)
                 if (machine == null) {
-                    val note = tr("Programme « %s » non pris en charge : à faire à la main.", mode)
+                    val note = "Programme « $mode » non pris en charge : à faire à la main."   // lu par RecipeCleaner.keep()
                     out += Step(if (label.isEmpty()) note else "$label\n$note")
                     continue
                 }
@@ -251,7 +256,7 @@ object McOnline {
                 if (label.isEmpty() && previous != null && previous.machine == null && previous.weigh == null && previous.text.isNotEmpty()) {
                     out[out.size - 1] = previous.copy(machine = machine, needsReview = true)
                 } else {
-                    out += Step(label.ifEmpty { machine.summary }, machine, needsReview = true)
+                    out += Step(label.ifEmpty { machine.frenchSummary }, machine, needsReview = true)
                 }
             }
         }

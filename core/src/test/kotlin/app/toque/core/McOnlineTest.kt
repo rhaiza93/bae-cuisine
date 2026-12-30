@@ -1,5 +1,6 @@
 package app.toque.core
 
+import app.toque.core.i18n.I18n
 import app.toque.core.recipes.McOnline
 import app.toque.core.recipes.RecipeCodec
 import app.toque.core.recipes.StepProgram
@@ -85,6 +86,26 @@ class McOnlineTest {
 
         // Tous les réglages importés passent les règles de sécurité.
         for (step in s) step.machine?.let { assertTrue("${it.summary} : ${it.violations()}", it.valid) }
+    }
+
+    /**
+     * COOK-H2 : les recettes sont lues en français (règles d'arrêt, fouet, « non pris en charge »), et les
+     * textes enregistrés dans la recette restent en français quelle que soit la langue de l'interface.
+     */
+    @Test fun recipesAreReadInFrenchWhateverTheInterface() {
+        assertEquals("fr-FR", McOnline.RECIPE_LANGUAGE)
+        val french = McOnline.parseRecipe(fixture("mc-online-recipe.json"))!!
+        val langDir = java.io.File("../app/src/main/assets/lang")
+        I18n.install(langDir.listFiles()!!.filter { it.name.endsWith(".json") }.map { I18n.parse(it.name.removeSuffix(".json"), it.readText()) })
+        try {
+            I18n.select("en")
+            val english = McOnline.parseRecipe(fixture("mc-online-recipe.json"))!!
+            assertEquals(french.steps.map { it.text }, english.steps.map { it.text })
+            assertTrue(english.steps[7].text.contains("non pris en charge"))
+            assertEquals(french.notes, english.notes)
+        } finally {
+            I18n.select("fr")
+        }
     }
 
     @Test fun reviews() {
